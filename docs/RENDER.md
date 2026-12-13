@@ -33,6 +33,7 @@ dashboard at `/app/`, and the admin page at `/app/admin.html`.
 | health check | `/v1/health` | reads the ledger, so a broken database fails the deploy |
 | disk | `jailcoin-data`, 1 GB, at `/app/data` | ledger, WAL files, pepper |
 | `LEDGER_DB` | `/app/data/ledger.db` | on the disk, not in the image |
+| `SNAPSHOT_ROOT` | `/app/data/snapshots` | the crawl writes here; the container user cannot write inside `/app/scraper` |
 | `TRUST_PROXY` | `1` | Render is the proxy; the API reads `x-forwarded-for` |
 | `DAILY_AT` | `03:15` | UTC; 22:15 in Maine |
 | `DAILY_FLAGS` | `--no-send` | builds and checks, broadcasts nothing |

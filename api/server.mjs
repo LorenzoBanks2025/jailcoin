@@ -15,6 +15,7 @@ import { spawn } from "node:child_process";
 import { openLedger, CHAINS, DEFAULTS } from "../engine/db.mjs";
 import { bridgeMode, provider as bridgeProvider, ledgerSide } from "../engine/bridge.mjs";
 import { ensureAuthTables, makeChallenge, verifyLogin, sessionFrom, killSession } from "./auth.mjs";
+import { createJobRunner, networksStatus } from "./jobs.mjs";
 
 const PORT = Number(process.env.PORT || 3000);
 const DB_PATH = process.env.LEDGER_DB || path.join("data", "ledger.db");
@@ -771,6 +772,61 @@ route("POST", /^\/v1\/admin\/issuance\/reconcile$/, "admin", async (req, res) =>
   });
 });
 
+// --- admin console: network readout and long jobs ------------------------------
+// A scrape takes minutes and a deploy longer, so both are jobs: start once, then read the log
+// by line number. One local job and one deploy at a time. See api/jobs.mjs.
+const jobs = createJobRunner({ cwd: process.cwd(), dbPath: DB_PATH, audit });
+
+route("GET", /^\/v1\/admin\/networks$/, "admin", async (req, res) => {
+  const out = await networksStatus();
+  audit(req, req.key, 200, `networks ${out.summary.ok}/${out.summary.total}`);
+  send(res, 200, out);
+});
+
+route("GET", /^\/v1\/admin\/jobs$/, "admin", (req, res) => {
+  const running = jobs.list().filter((j) => j.state === "running");
+  send(res, 200, {
+    jobs: jobs.list(),
+    running: running.length,
+    tasks: Object.entries(jobs.tasks).map(([task, spec]) => ({
+      task,
+      label: spec.label,
+      kind: spec.kind,
+      confirm: spec.confirm || null,
+    })),
+    deploy: { enabled: Boolean(String(process.env.GITHUB_TOKEN || "").trim()) },
+  });
+});
+
+route("POST", /^\/v1\/admin\/jobs$/, "admin", async (req, res) => {
+  const b = await readJson(req);
+  const out = jobs.start({
+    task: String(b.task || ""),
+    confirm: b.confirm === undefined || b.confirm === null ? null : String(b.confirm),
+    key: req.key,
+    req,
+  });
+  if (out.error) {
+    audit(req, req.key, out.error.status, `job refused: ${out.error.code}`);
+    return fail(res, out.error.status, out.error.code, out.error.message);
+  }
+  // The runner writes its own start row, so this route adds none.
+  send(res, 202, out);
+});
+
+// The page asks for lines after the ones it already has: ?since=<last line number>.
+route("GET", /^\/v1\/admin\/jobs\/([A-Za-z0-9_]+)$/, "admin", (req, res, id, url) => {
+  const out = jobs.get(id, url.searchParams.get("since") || 0);
+  if (!out) return fail(res, 404, "not_found", `no job ${id}`);
+  send(res, 200, out);
+});
+
+route("POST", /^\/v1\/admin\/jobs\/([A-Za-z0-9_]+)\/cancel$/, "admin", (req, res, id) => {
+  const out = jobs.cancel(id, req.key, req);
+  if (out.error) return fail(res, out.error.status, out.error.code, out.error.message);
+  send(res, 200, out);
+});
+
 // A proposal is an award row that waits for the batcher. Nothing is sent from here.
 route("POST", /^\/v1\/admin\/treasury\/proposals$/, "admin", async (req, res) => {
   const b = await readJson(req);
@@ -886,6 +942,7 @@ h1{margin-bottom:.2rem}small{color:#666}</style>
 <tr><td><code>POST /v1/auth/challenge</code> · <code>/v1/auth/verify</code></td><td>public — wallet sign-in, returns <code>sess_…</code></td></tr>
 <tr><td><code>POST /v1/auth/logout</code></td><td>session</td></tr>
 <tr><td><code>GET /v1/admin/status</code> · <code>/reconciliation</code> · <code>/issuance</code></td><td>admin</td></tr>
+<tr><td><code>GET /v1/admin/networks</code> · <code>GET|POST /v1/admin/jobs</code> · <code>/jobs/:id</code></td><td>admin — devnet and mainnet, long jobs with a log</td></tr>
 <tr><td><code>POST /v1/admin/issuance/reconcile</code></td><td>admin — reads the chains</td></tr>
 <tr><td><code>POST /v1/admin/treasury/proposals</code></td><td>admin</td></tr>
 <tr><td><code>POST /v1/admin/system/pause</code> · <code>resume</code></td><td>admin</td></tr>
@@ -1041,6 +1098,14 @@ const server = createServer(async (req, res) => {
   audit(req, null, 404, "no route");
   return fail(res, 404, "not_found", `${req.method} ${url.pathname} is not a route`);
 });
+
+// A cycle or a deploy must not outlive the server: Render sends SIGTERM on every deploy.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    jobs.shutdown();
+    process.exit(0);
+  });
+}
 
 server.listen(PORT, "0.0.0.0", () => {
   const keys = db.prepare("select count(*) c from api_key where revoked_at is null").get().c;

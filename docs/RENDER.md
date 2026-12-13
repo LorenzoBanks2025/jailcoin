@@ -42,6 +42,26 @@ dashboard at `/app/`, and the admin page at `/app/admin.html`.
 The image also builds the Svelte dashboard in `ui/` in its own stage, and the API serves it at
 `/app/` and `/app/admin`. There is nothing to run on Render for the dashboard.
 
+## 3.1 Deploys from the admin page
+
+The control room has five job buttons: scrape, block, reconcile, deploy devnet and deploy mainnet.
+The first three run inside the container. The two deploys start the GitHub workflows
+(`deploy-testnet.yml`, `deploy-mainnet.yml`) through the GitHub API, because the image has no
+`solc` and the mainnet workflow needs its environment approval.
+
+Set these two variables in the dashboard:
+
+| Variable | Value |
+|---|---|
+| `GITHUB_TOKEN` | a fine-grained token for this repo with **Actions: write** |
+| `GITHUB_REPO` | `LorenzoBanks2025/jailcoin` (already in the blueprint) |
+
+With no token the deploy buttons stay disabled and say why. The token is never printed: job log
+lines are scrubbed before they are stored.
+
+The scrape job needs the roster site to answer from Render. It writes to the same ledger the API
+reads, so the public page shows the new block as soon as the job ends.
+
 ## 4. The first day
 
 The disk starts empty. `openLedger` creates the schema, so the API answers at once, but the

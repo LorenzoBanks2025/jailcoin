@@ -45,7 +45,7 @@ Every new coin goes to the treasury. An award is a transfer out of the treasury,
 | Page | Who | What |
 |---|---|---|
 | `/app/` | anyone, no account | supply, history, issuance, treasury, staking, governance, blocks and roots |
-| `/app/admin` (also `/app/admin.html`) | a wallet in `ADMIN_WALLETS` | status, reconciliation, issuance, treasury, pause, audit |
+| `/app/admin` (also `/app/admin.html`) | a wallet in `ADMIN_WALLETS` | devnet and mainnet status, scrape / block / reconcile jobs with a live log, deploys, pause, treasury, audit |
 
 Sign-in is a signed message: the page asks the server for a challenge, the wallet signs it, and the
 server returns a 12-hour session. No password, no seed phrase, no key in the browser.

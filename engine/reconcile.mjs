@@ -12,6 +12,7 @@
 
 import path from "node:path";
 import { openLedger, cfg, setCfg, CHAINS } from "./db.mjs";
+import { rpcUrl, headers, pace } from "./rpc.mjs";
 
 const args = process.argv.slice(2);
 const has = (n) => args.includes(`--${n}`);
@@ -32,10 +33,16 @@ const log = (job, ok, detail, label = null) =>
 
 // --- chain config from env ---------------------------------------------------
 // Nothing secret is needed to read a balance, but an RPC URL and the token address are.
+const envValue = (k) => String(process.env[k] || "").trim() || null;
 const ENV = {
-  polygon: { rpc: process.env.RPC_URL_POLYGON, token: process.env.TOKEN_ADDRESS_POLYGON, treasury: process.env.TREASURY_ADDRESS_POLYGON },
-  base: { rpc: process.env.RPC_URL_BASE, token: process.env.TOKEN_ADDRESS_BASE, treasury: process.env.TREASURY_ADDRESS_BASE },
-  solana: { rpc: process.env.RPC_URL_SOLANA, token: process.env.SOLANA_MINT, treasury: process.env.TREASURY_ADDRESS_SOLANA },
+  polygon: { rpc: rpcUrl("polygon"), token: envValue("TOKEN_ADDRESS_POLYGON"), treasury: envValue("TREASURY_ADDRESS_POLYGON") },
+  base: { rpc: rpcUrl("base"), token: envValue("TOKEN_ADDRESS_BASE"), treasury: envValue("TREASURY_ADDRESS_BASE") },
+  // a devnet run sets RPC_URL_SOLANA_DEVNET; otherwise the solana default applies
+  solana: {
+    rpc: envValue("RPC_URL_SOLANA_DEVNET") || rpcUrl("solana"),
+    token: envValue("SOLANA_MINT"),
+    treasury: envValue("TREASURY_ADDRESS_SOLANA"),
+  },
 };
 
 // --- ledger side -------------------------------------------------------------
@@ -53,9 +60,10 @@ function ledgerSide(chain) {
 
 // --- chain side --------------------------------------------------------------
 async function rpc(url, body) {
+  await pace(url);
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: headers(url),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...body }),
     signal: AbortSignal.timeout(20_000),
   });
@@ -71,7 +79,7 @@ const padAddress = (a) => "0x" + "0".repeat(24) + a.slice(2).toLowerCase();
 async function evmSide(chain) {
   const e = ENV[chain];
   const missing = [];
-  if (!e.rpc) missing.push(`RPC_URL_${chain.toUpperCase()}`);
+  if (!e.rpc) missing.push(`no node: set RPC_URL_${chain.toUpperCase()} or TATUM_API_KEY`);
   if (!e.token) missing.push(`TOKEN_ADDRESS_${chain.toUpperCase()}`);
   if (!e.treasury) missing.push(`TREASURY_ADDRESS_${chain.toUpperCase()}`);
   if (missing.length) return { state: "unconfigured", missing };
@@ -92,7 +100,7 @@ async function evmSide(chain) {
 async function solanaSide() {
   const e = ENV.solana;
   const missing = [];
-  if (!e.rpc) missing.push("RPC_URL_SOLANA");
+  if (!e.rpc) missing.push("no node: set RPC_URL_SOLANA or TATUM_API_KEY");
   if (!e.token) missing.push("SOLANA_MINT");
   if (missing.length) return { state: "unconfigured", missing };
 

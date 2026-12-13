@@ -6,6 +6,22 @@ The tag is `v` plus the version, for example `v0.1.0-alpha`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Tatum RPC gateways as the default node for all six networks, with the key in an `x-api-key`
+  header sent only to `*.gateway.tatum.io`. An `RPC_URL_<CHAIN>` still wins.
+- Request pacing for the Tatum free plan, with a clear message when a key is rate limited.
+- Mainnet deploy script and workflow, both behind `CONFIRM_MAINNET=deploy` and a GitHub
+  `mainnet` environment.
+- `engine/test-rpc.mjs`: 30 checks of node choice, header rule and the JSON-RPC helper.
+
+### Changed
+
+- The testnet deploy script and workflows use Tatum when no RPC URL secret is set.
+- `.env.example` lists the names the code actually reads.
+
 ## [0.1.0-alpha] — 2026-12-13
 
 First tagged build. Nothing is deployed and no chain transaction has been sent.

@@ -46,17 +46,23 @@ for pair in "amoy:AMOY" "baseSepolia:BASE_SEPOLIA"; do
   step "deploy $chain"
   rpc_var="RPC_URL_${envname}"
   rpc=${!rpc_var:-}
-  if [ -z "$rpc" ]; then
-    echo "$rpc_var is not set. Add it in Settings -> Project settings -> Secrets."
+  if [ -z "$rpc" ] && [ -z "${TATUM_API_KEY:-}" ]; then
+    echo "no node: set $rpc_var or TATUM_API_KEY in Settings -> Project settings -> Secrets."
     fails=$((fails + 1))
     continue
   fi
+  node_label=$([ -n "$rpc" ] && echo "$rpc_var" || echo "TATUM_API_KEY")
   if [ "$SEND" = "0" ]; then
-    echo "$rpc_var set: yes · DEPLOYER_KEY: $([ -n "${DEPLOYER_KEY:-}" ] && echo set || echo missing)"
-    echo "+ RPC_URL=\$$rpc_var node contracts/deploy.mjs --chain $chain"
+    echo "node $node_label · DEPLOYER_KEY: $([ -n "${DEPLOYER_KEY:-}" ] && echo set || echo missing)"
+    echo "+ node contracts/deploy.mjs --chain $chain"
     continue
   fi
-  RPC_URL="$rpc" node contracts/deploy.mjs --chain "$chain" || { echo "deploy failed on $chain"; fails=$((fails + 1)); }
+  if [ -n "$rpc" ]; then
+    RPC_URL="$rpc" node contracts/deploy.mjs --chain "$chain"
+  else
+    # no override: let deploy.mjs pick the Tatum gateway for this chain
+    env -u RPC_URL node contracts/deploy.mjs --chain "$chain"
+  fi || { echo "deploy failed on $chain"; fails=$((fails + 1)); }
 done
 
 if [ "$SEND" = "0" ]; then
@@ -69,6 +75,8 @@ After each deploy, save the printed address as a secret:
   Amoy          TOKEN_ADDRESS_POLYGON
   Base Sepolia  TOKEN_ADDRESS_BASE
 Then run: node ops/safe.mjs plan
+
+Mainnet is a separate script on purpose: bash ops/deploy-mainnet.sh
 EOF
   exit 0
 fi

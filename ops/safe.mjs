@@ -26,6 +26,7 @@ import {
   getAddress,
   parseAbi,
 } from "viem";
+import { rpcUrl as nodeFor } from "../engine/rpc.mjs";
 
 const CHAINS = ["polygon", "base"];
 const VIRTUAL_CHAINS = ["solana"];
@@ -78,7 +79,8 @@ function thresholdFromEnv(owners) {
 
 const tokenAddress = (chain) => (process.env[`TOKEN_ADDRESS_${chain.toUpperCase()}`] || "").trim() || null;
 const treasuryAddress = (chain) => (process.env[`TREASURY_ADDRESS_${chain.toUpperCase()}`] || "").trim() || null;
-const rpcUrl = (chain) => (process.env[`RPC_URL_${chain.toUpperCase()}`] || "").trim() || null;
+// Your own RPC first, then the Tatum gateway when TATUM_API_KEY is set.
+const rpcUrl = (chain) => (process.env[`RPC_URL_${chain.toUpperCase()}`] || "").trim() || nodeFor(chain);
 
 // --- plan -------------------------------------------------------------------
 function buildPlan() {
@@ -229,7 +231,7 @@ async function checkChain(chain) {
   const token = tokenAddress(chain);
   const base = { chain, treasury, token, state: "unchecked", reasons: [] };
 
-  if (!url) return { ...base, reasons: [`RPC_URL_${chain.toUpperCase()} is not set`] };
+  if (!url) return { ...base, reasons: [`no node: set RPC_URL_${chain.toUpperCase()} or TATUM_API_KEY`] };
   if (!treasury) return { ...base, reasons: [`TREASURY_ADDRESS_${chain.toUpperCase()} is not set`] };
   if (!token) return { ...base, reasons: [`TOKEN_ADDRESS_${chain.toUpperCase()} is not set`] };
 

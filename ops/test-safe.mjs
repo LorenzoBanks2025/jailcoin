@@ -216,6 +216,7 @@ const env = (port) => ({
     RPC_URL_POLYGON: "",
     TOKEN_ADDRESS_POLYGON: "",
     TREASURY_ADDRESS_POLYGON: "",
+    TATUM_API_KEY: "",
   });
   ok("nothing configured exits 1", r.code === 1, `exit ${r.code}`);
 }

@@ -5,13 +5,15 @@
 // Chains: polygon (canonical), amoy, base, baseSepolia. Ethereum is not supported.
 //
 // Environment (never put these in a file in the repo):
-//   RPC_URL            https RPC endpoint for the chain
+//   RPC_URL            https RPC endpoint for the chain (optional: falls back to RPC_URL_<CHAIN>,
+//                      then to the Tatum gateway when TATUM_API_KEY is set)
 //   DEPLOYER_KEY       0x private key that pays for the deploy
 //   MINTER_ADDRESS     gets MINTER_ROLE (the batcher hot wallet or a multisig)
 //   PAUSER_ADDRESS     gets PAUSER_ROLE (default: deployer)
 //   ADMIN_ADDRESS      keeps DEFAULT_ADMIN_ROLE (default: deployer)
 //   NAME, SYMBOL       token name and symbol (default JailCoin / JAIL)
 //   DAILY_MINT_CAP     whole coins per day (default 500)
+//   CONFIRM_MAINNET    must be the word deploy before a polygon or base deploy will sign
 //
 // The deployer key is never printed. Nothing is signed until the chain and RPC are checked.
 
@@ -20,6 +22,7 @@ import path from "node:path";
 import { createPublicClient, createWalletClient, http, formatEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base, baseSepolia, polygon, polygonAmoy } from "viem/chains";
+import { rpcUrl, rpcSource, headers as rpcHeaders } from "../engine/rpc.mjs";
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const CHAINS = { polygon, amoy: polygonAmoy, base, baseSepolia };
@@ -50,10 +53,18 @@ const fail = (m) => {
   process.exit(1);
 };
 
-const RPC_URL = process.env.RPC_URL;
+const RPC_URL = String(process.env.RPC_URL || "").trim() || rpcUrl(chainName);
 const KEY = process.env.DEPLOYER_KEY;
-if (!RPC_URL) fail("RPC_URL is not set");
+if (!RPC_URL) {
+  fail(`no node for ${chainName}: set RPC_URL or RPC_URL_${chainName.toUpperCase()}, or set TATUM_API_KEY`);
+}
 if (!KEY) fail("DEPLOYER_KEY is not set");
+
+// A mainnet deploy spends real money and cannot be undone. A testnet must stay one word.
+const MAINNET = new Set(["polygon", "base"]);
+if (MAINNET.has(chainName) && process.env.CONFIRM_MAINNET !== "deploy") {
+  fail(`refusing to deploy to ${chainName} mainnet: set CONFIRM_MAINNET=deploy (this spends real gas)`);
+}
 
 const chain = CHAINS[chainName];
 let build;
@@ -71,11 +82,14 @@ const admin = (process.env.ADMIN_ADDRESS || account.address);
 const minter = process.env.MINTER_ADDRESS;
 const pauser = process.env.PAUSER_ADDRESS || account.address;
 
-const publicClient = createPublicClient({ chain, transport: http(RPC_URL) });
-const walletClient = createWalletClient({ chain, account, transport: http(RPC_URL) });
+const transport = http(RPC_URL, { fetchOptions: { headers: rpcHeaders(RPC_URL) } });
+const publicClient = createPublicClient({ chain, transport });
+const walletClient = createWalletClient({ chain, account, transport });
 
 const balance = await publicClient.getBalance({ address: account.address });
-console.log(`chain     ${chain.name} (id ${chain.id})`);
+const source = String(process.env.RPC_URL || "").trim() ? "RPC_URL" : rpcSource(chainName);
+console.log(`chain     ${chain.name} (id ${chain.id}) ${MAINNET.has(chainName) ? "MAINNET" : "testnet"}`);
+console.log(`node      ${new URL(RPC_URL).host} (${source})`);
 console.log(`deployer  ${account.address}`);
 console.log(`balance   ${formatEther(balance)} ${chain.nativeCurrency.symbol}`);
 if (balance === 0n) fail("the deployer has no gas money on this chain");

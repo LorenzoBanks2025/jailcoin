@@ -68,6 +68,9 @@ server returns a 12-hour session. No password, no seed phrase, no key in the bro
 | `node ops/preflight.mjs --chain amoy` | chain id, deployer address, gas and contract code before a deploy |
 | `bash ops/deploy-testnet.sh` | check the two testnets and print the deploy commands |
 | `bash ops/deploy-testnet.sh --send` | preflight, compile, then deploy Amoy and Base Sepolia |
+| `bash ops/deploy-mainnet.sh` | mainnet check: preflight both chains, print the deploy commands |
+| `bash ops/deploy-mainnet.sh --send` | deploy to Polygon and Base. Needs `CONFIRM_MAINNET=deploy` |
+| `node engine/test-rpc.mjs` | 30 tests of the node choice and the key header, no network |
 | `node ops/test-preflight.mjs` | 27 preflight tests against a mock RPC |
 | `bash api/smoke.sh` | 102 tests of the API, against a copy of the ledger |
 | `node api/cli.mjs <cmd>` | keys, treasury, caps, pause, audit |
@@ -85,8 +88,13 @@ server returns a 12-hour session. No password, no seed phrase, no key in the bro
 
 Never put a key in a file that git sees. Copy [.env.example](.env.example) and fill it in.
 
+Nodes are Tatum gateways by default. One key covers all six networks, and the code picks the
+right gateway from the chain name. An `RPC_URL_<CHAIN>` you set wins over Tatum. The key goes
+only to a `*.gateway.tatum.io` host, so a node you name never sees it.
+
 ```
-RPC_URL_POLYGON, RPC_URL_BASE, RPC_URL_SOLANA
+TATUM_API_KEY    # one key for polygon, amoy, base, baseSepolia, solana, solanaDevnet
+RPC_URL_POLYGON, RPC_URL_AMOY, RPC_URL_BASE, RPC_URL_BASE_SEPOLIA, RPC_URL_SOLANA   # optional overrides
 MINTER_KEY_POLYGON, MINTER_KEY_BASE             # the minter, for mintAndAnchor
 TREASURY_KEY_POLYGON, TREASURY_KEY_BASE         # the treasury, for award transfers
 TOKEN_ADDRESS_POLYGON, TOKEN_ADDRESS_BASE, TOKEN_ADDRESS_SOLANA

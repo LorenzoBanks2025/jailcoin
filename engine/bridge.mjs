@@ -24,6 +24,7 @@
 
 import path from "node:path";
 import { openLedger, CHAINS } from "./db.mjs";
+import { rpcUrl, headers, pace } from "./rpc.mjs";
 
 export const DECIMALS = { polygon: 18, base: 18, solana: 9 };
 const PROVIDERS = ["layerzero", "ccip", "wormhole"];
@@ -32,10 +33,11 @@ export const provider = () => (process.env.BRIDGE_PROVIDER || "").trim().toLower
 export const bridgeMode = () => (provider() ? "lock-mint" : "native");
 export const isEnabled = () => bridgeMode() === "lock-mint";
 
+const value = (k) => String(process.env[k] || "").trim() || null;
 const env = {
-  polygon: { rpc: process.env.RPC_URL_POLYGON, token: process.env.TOKEN_ADDRESS_POLYGON },
-  base: { rpc: process.env.RPC_URL_BASE, token: process.env.TOKEN_ADDRESS_BASE },
-  solana: { rpc: process.env.RPC_URL_SOLANA, token: process.env.SOLANA_MINT },
+  polygon: { rpc: rpcUrl("polygon"), token: value("TOKEN_ADDRESS_POLYGON") },
+  base: { rpc: rpcUrl("base"), token: value("TOKEN_ADDRESS_BASE") },
+  solana: { rpc: value("RPC_URL_SOLANA_DEVNET") || rpcUrl("solana"), token: value("SOLANA_MINT") },
 };
 const escrowAddress = () => (process.env.BRIDGE_ESCROW_POLYGON || "").trim() || null;
 
@@ -55,9 +57,10 @@ export function ledgerSide(db) {
 
 // --- chain side --------------------------------------------------------------
 async function rpc(url, body) {
+  await pace(url);
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: headers(url),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...body }),
     signal: AbortSignal.timeout(20_000),
   });
@@ -72,7 +75,7 @@ const padAddress = (a) => "0x" + "0".repeat(24) + a.slice(2).toLowerCase();
 
 async function evmSupply(chain) {
   const { rpc: url, token } = env[chain];
-  if (!url) throw new Error(`RPC_URL_${chain.toUpperCase()} is not set`);
+  if (!url) throw new Error(`no node for ${chain}: set RPC_URL_${chain.toUpperCase()} or TATUM_API_KEY`);
   if (!token) throw new Error(`TOKEN_ADDRESS_${chain.toUpperCase()} is not set`);
   const raw = await call(url, token, "0x18160ddd"); // totalSupply()
   return Number(BigInt(raw)) / 10 ** DECIMALS[chain];
@@ -80,7 +83,7 @@ async function evmSupply(chain) {
 
 async function evmBalance(chain, address) {
   const url = env[chain].rpc;
-  if (!url) throw new Error(`RPC_URL_${chain.toUpperCase()} is not set`);
+  if (!url) throw new Error(`no node for ${chain}: set RPC_URL_${chain.toUpperCase()} or TATUM_API_KEY`);
   const { token } = env[chain];
   if (!token) throw new Error(`TOKEN_ADDRESS_${chain.toUpperCase()} is not set`);
   const raw = await call(url, token, "0x70a08231" + padAddress(address).slice(2));
@@ -89,7 +92,7 @@ async function evmBalance(chain, address) {
 
 async function solanaSupply() {
   const { rpc: url, token } = env.solana;
-  if (!url) throw new Error("RPC_URL_SOLANA is not set");
+  if (!url) throw new Error("no node for solana: set RPC_URL_SOLANA or TATUM_API_KEY");
   if (!token) throw new Error("SOLANA_MINT is not set");
   const out = await rpc(url, { method: "getTokenSupply", params: [token] });
   return Number(out.value.amount) / 10 ** (out.value.decimals ?? DECIMALS.solana);

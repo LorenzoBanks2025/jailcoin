@@ -26,6 +26,7 @@
 
 import { privateKeyToAccount } from "viem/accounts";
 import { formatEther } from "viem";
+import { rpcUrl as nodeUrl, headers, pace } from "../engine/rpc.mjs";
 
 // The four chains contracts/deploy.mjs knows. `env` is the suffix the rest of the repo uses:
 // a testnet deploy still points TOKEN_ADDRESS_POLYGON at the testnet token.
@@ -71,12 +72,14 @@ const add = (chain, name, ok, detail, warn = false) => {
 
 // --- JSON-RPC -----------------------------------------------------------------
 async function rpcCall(url, method, params) {
+  await pace(url);
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: headers(url),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     signal: AbortSignal.timeout(15_000),
   });
+  if (res.status === 429) throw new Error("rate limited (HTTP 429): wait a moment, or raise the plan");
   if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
   const body = await res.json();
   if (body.error) throw new Error(body.error.message || "RPC error");
@@ -88,8 +91,15 @@ async function checkChain(key) {
   const c = CHAINS[key];
   const keyName = key;
 
-  const rpc = firstEnv(c.rpc);
-  if (!rpc) throw new ConfigError(`no RPC URL for ${key}: set ${c.rpc[0]} (or RPC_URL)`);
+  let rpc = firstEnv(c.rpc);
+  if (!rpc) {
+    // No RPC of your own: the Tatum gateway covers every chain when the key is set.
+    const gateway = nodeUrl(key);
+    if (gateway) rpc = { key: "TATUM_API_KEY", value: gateway };
+  }
+  if (!rpc) {
+    throw new ConfigError(`no RPC URL for ${key}: set ${c.rpc[0]} (or RPC_URL), or set TATUM_API_KEY`);
+  }
 
   const pk = firstEnv(["DEPLOYER_KEY", `MINTER_KEY_${c.env}`]);
   if (!pk) {
@@ -105,6 +115,7 @@ async function checkChain(key) {
     throw new ConfigError(`${pk.key} is not a private key`);
   }
   add(keyName, "deployer", true, `${account.address} (from ${pk.key})`);
+  add(keyName, "node", true, `${new URL(rpc.value).host} (${rpc.key})`);
 
   // 1. chain id
   let chainId;
@@ -185,7 +196,12 @@ function chosenChains() {
     return [ONLY];
   }
   // Default: only chains with their own RPC URL. RPC_URL alone would match all four.
-  return Object.keys(CHAINS).filter((k) => env(CHAINS[k].rpc[0]));
+  const withEnv = Object.keys(CHAINS).filter((k) => env(CHAINS[k].rpc[0]));
+  if (withEnv.length) return withEnv;
+  // A Tatum key covers every chain. Default to the two testnets, so a plain preflight
+  // never reads mainnet by surprise. Name a mainnet chain to check it.
+  if (env("TATUM_API_KEY")) return ["amoy", "baseSepolia"];
+  return [];
 }
 
 let networks = 0;
@@ -193,7 +209,7 @@ try {
   const chains = chosenChains();
   if (!chains.length) {
     throw new ConfigError(
-      "no chain to check: set RPC_URL_AMOY or RPC_URL_BASE_SEPOLIA, or pass --chain amoy|baseSepolia|polygon|base"
+      "no chain to check: set RPC_URL_AMOY or RPC_URL_BASE_SEPOLIA or TATUM_API_KEY, or pass --chain amoy|baseSepolia|polygon|base"
     );
   }
   for (const chain of chains) {

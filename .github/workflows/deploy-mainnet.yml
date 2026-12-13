@@ -1,0 +1,119 @@
+# Manual mainnet deploy. Nothing runs on a push: a human starts it from the Actions tab.
+#
+# The `mainnet` environment lets GitHub require a reviewer before any step runs, and
+# lets mainnet secrets differ from the testnet ones. Secrets are never printed.
+name: deploy-mainnet
+
+on:
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: Which mainnet to deploy
+        type: choice
+        required: true
+        default: both
+        options: [both, polygon, base]
+      confirm:
+        description: Type deploy-mainnet to confirm
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: ${{ inputs.confirm == 'deploy-mainnet' }}
+    runs-on: ubuntu-latest
+    environment: mainnet
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+
+      - name: keys are present
+        env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+        run: node ops/keys.mjs check
+
+      - name: preflight polygon
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'polygon' }}
+        env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          RPC_URL_POLYGON: ${{ secrets.RPC_URL_POLYGON }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          TOKEN_ADDRESS_POLYGON: ${{ secrets.TOKEN_ADDRESS_POLYGON }}
+          TREASURY_ADDRESS_POLYGON: ${{ secrets.TREASURY_ADDRESS_POLYGON }}
+        run: |
+          [ -n "${RPC_URL_POLYGON:-}" ] && export RPC_URL="$RPC_URL_POLYGON"
+          node ops/preflight.mjs --chain polygon
+
+      - name: preflight base
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'base' }}
+        env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          RPC_URL_BASE: ${{ secrets.RPC_URL_BASE }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          TOKEN_ADDRESS_BASE: ${{ secrets.TOKEN_ADDRESS_BASE }}
+          TREASURY_ADDRESS_BASE: ${{ secrets.TREASURY_ADDRESS_BASE }}
+        run: |
+          [ -n "${RPC_URL_BASE:-}" ] && export RPC_URL="$RPC_URL_BASE"
+          node ops/preflight.mjs --chain base
+
+  deploy:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: mainnet
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: install
+        run: |
+          npm ci
+          npm ci --prefix contracts
+
+      - name: compile
+        run: node contracts/compile.mjs
+
+      - name: deploy polygon
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'polygon' }}
+        env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          RPC_URL_POLYGON: ${{ secrets.RPC_URL_POLYGON }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          MINTER_ADDRESS: ${{ secrets.MINTER_ADDRESS }}
+          PAUSER_ADDRESS: ${{ secrets.PAUSER_ADDRESS }}
+          ADMIN_ADDRESS: ${{ secrets.ADMIN_ADDRESS }}
+          DAILY_MINT_CAP: ${{ vars.DAILY_MINT_CAP }}
+        run: |
+          [ -n "${RPC_URL_POLYGON:-}" ] && export RPC_URL="$RPC_URL_POLYGON"
+          node contracts/deploy.mjs --chain polygon | tee polygon-deploy.log
+          echo "### Polygon" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(chain|deployer|contract|explorer|deploy tx)" polygon-deploy.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: deploy base
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'base' }}
+        env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          RPC_URL_BASE: ${{ secrets.RPC_URL_BASE }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          MINTER_ADDRESS: ${{ secrets.MINTER_ADDRESS }}
+          PAUSER_ADDRESS: ${{ secrets.PAUSER_ADDRESS }}
+          ADMIN_ADDRESS: ${{ secrets.ADMIN_ADDRESS }}
+          DAILY_MINT_CAP: ${{ vars.DAILY_MINT_CAP }}
+        run: |
+          [ -n "${RPC_URL_BASE:-}" ] && export RPC_URL="$RPC_URL_BASE"
+          node contracts/deploy.mjs --chain base | tee base-deploy.log
+          echo "### Base" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(chain|deployer|contract|explorer|deploy tx)" base-deploy.log >> "$GITHUB_STEP_SUMMARY"

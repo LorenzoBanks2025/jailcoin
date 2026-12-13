@@ -28,6 +28,11 @@ Secrets. Never in a file, never in a message. On mainnet these become a Safe (se
 
 ## 1. Preflight
 
+No RPC URL is needed. With `TATUM_API_KEY` set, the preflight and the deploy read
+`polygon-amoy.gateway.tatum.io` and `base-sepolia.gateway.tatum.io`. The Tatum free plan answers
+slowly and limits calls per key, so the code spaces its requests; a busy run or a production run
+should set `RPC_URL_AMOY` and `RPC_URL_BASE_SEPOLIA` to your own nodes.
+
 ```bash
 node ops/preflight.mjs --chain amoy
 node ops/preflight.mjs --chain baseSepolia

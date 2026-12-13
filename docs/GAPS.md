@@ -41,7 +41,8 @@ on this list. [CONFORMANCE.md](CONFORMANCE.md) maps the code to the design docum
 ## P0 — needs a chain, cannot be done here
 
 1. **One real broadcast.** `--send` derives the address, gets the nonce, and handles an RPC error,
-   but no transaction has ever been sent. Needs `RPC_URL_*`, a funded key, and the token deployed.
+   but no transaction has ever been sent. The node is now real (Tatum answers on all six networks,
+   and the preflight read both testnets), but it needs a funded key and the token deployed.
 2. **No contract is deployed.** Five contracts have tests; none exists on a network. Do Amoy and
    Base Sepolia first.
 3. **The Solana sender is not built.** The batcher writes a `skipped` row and says why. An SPL mint
@@ -56,6 +57,14 @@ on this list. [CONFORMANCE.md](CONFORMANCE.md) maps the code to the design docum
    network, and the treasury is still a single key.
 10. **No bridge provider is chosen.** The accounting and the invariant are built; no adapter is
     deployed, so the three supplies are still independent.
+
+## P0b — mainnet, before any real money
+
+- The mainnet deploy refuses to run without `CONFIRM_MAINNET=deploy`, a treasury address and
+  `SAFE_OWNERS`. Nothing has run past the check.
+- Mainnet needs a funded deployer with real POL and ETH, and a Safe that exists first.
+- The mainnet Tatum plan matters: the free tier limits calls per key, and a daily batcher will
+  need a paid plan or your own nodes.
 
 ## P1 — before public launch
 

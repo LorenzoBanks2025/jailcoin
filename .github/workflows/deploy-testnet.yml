@@ -1,5 +1,8 @@
 # Manual testnet deploy. Nothing runs on a push: a human starts it from the Actions tab.
 # Secrets live in this repository's settings and are never printed.
+#
+# An RPC URL secret is optional: with TATUM_API_KEY set, the gateway answers for the
+# chain. A missing or empty RPC URL secret means "use Tatum", not "fail".
 name: deploy-testnet
 
 on:
@@ -38,6 +41,7 @@ jobs:
 
       - name: keys are present
         env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
           DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
           RPC_URL_AMOY: ${{ secrets.RPC_URL_AMOY }}
           RPC_URL_BASE_SEPOLIA: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
@@ -49,27 +53,35 @@ jobs:
       - name: preflight amoy
         if: ${{ inputs.chain == 'both' || inputs.chain == 'amoy' }}
         env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
           RPC_URL_AMOY: ${{ secrets.RPC_URL_AMOY }}
           DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
-        run: node ops/preflight.mjs --chain amoy
+        run: |
+          [ -n "${RPC_URL_AMOY:-}" ] && export RPC_URL="$RPC_URL_AMOY"
+          node ops/preflight.mjs --chain amoy
 
       - name: preflight base sepolia
         if: ${{ inputs.chain == 'both' || inputs.chain == 'baseSepolia' }}
         env:
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
           RPC_URL_BASE_SEPOLIA: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
           DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
-        run: node ops/preflight.mjs --chain baseSepolia
+        run: |
+          [ -n "${RPC_URL_BASE_SEPOLIA:-}" ] && export RPC_URL="$RPC_URL_BASE_SEPOLIA"
+          node ops/preflight.mjs --chain baseSepolia
 
       - name: deploy amoy
         if: ${{ inputs.chain == 'both' || inputs.chain == 'amoy' }}
         env:
-          RPC_URL: ${{ secrets.RPC_URL_AMOY }}
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          RPC_URL_AMOY: ${{ secrets.RPC_URL_AMOY }}
           DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
           MINTER_ADDRESS: ${{ secrets.MINTER_ADDRESS }}
           PAUSER_ADDRESS: ${{ secrets.PAUSER_ADDRESS }}
           ADMIN_ADDRESS: ${{ secrets.ADMIN_ADDRESS }}
           DAILY_MINT_CAP: ${{ vars.DAILY_MINT_CAP }}
         run: |
+          [ -n "${RPC_URL_AMOY:-}" ] && export RPC_URL="$RPC_URL_AMOY"
           node contracts/deploy.mjs --chain amoy | tee amoy-deploy.log
           echo "### Amoy" >> "$GITHUB_STEP_SUMMARY"
           grep -E "^(contract|explorer|deploy tx)" amoy-deploy.log >> "$GITHUB_STEP_SUMMARY"
@@ -77,13 +89,15 @@ jobs:
       - name: deploy base sepolia
         if: ${{ inputs.chain == 'both' || inputs.chain == 'baseSepolia' }}
         env:
-          RPC_URL: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
+          TATUM_API_KEY: ${{ secrets.TATUM_API_KEY }}
+          RPC_URL_BASE_SEPOLIA: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
           DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
           MINTER_ADDRESS: ${{ secrets.MINTER_ADDRESS }}
           PAUSER_ADDRESS: ${{ secrets.PAUSER_ADDRESS }}
           ADMIN_ADDRESS: ${{ secrets.ADMIN_ADDRESS }}
           DAILY_MINT_CAP: ${{ vars.DAILY_MINT_CAP }}
         run: |
+          [ -n "${RPC_URL_BASE_SEPOLIA:-}" ] && export RPC_URL="$RPC_URL_BASE_SEPOLIA"
           node contracts/deploy.mjs --chain baseSepolia | tee base-deploy.log
           echo "### Base Sepolia" >> "$GITHUB_STEP_SUMMARY"
           grep -E "^(contract|explorer|deploy tx)" base-deploy.log >> "$GITHUB_STEP_SUMMARY"

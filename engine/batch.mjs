@@ -35,6 +35,7 @@
 
 import path from "node:path";
 import { openLedger, cfg } from "./db.mjs";
+import { rpcUrl, httpOptions } from "./rpc.mjs";
 
 const args = process.argv.slice(2);
 const arg = (n, d) => {
@@ -391,9 +392,9 @@ function upsertBatch({ chain, kind, destination, amount, to, data, status, error
 
 async function sendEvm({ chain, data, to, keyName }) {
   const e = EVM[chain];
-  const rpc = env(e.rpc);
+  const rpc = env(e.rpc) || rpcUrl(chain);
   const priv = env(keyName);
-  if (!rpc) return { ok: false, error: `${e.rpc} is not set` };
+  if (!rpc) return { ok: false, error: `no node for ${chain}: set ${e.rpc} or TATUM_API_KEY` };
   if (!priv) return { ok: false, error: `${keyName} is not set` };
   try {
     const { createWalletClient, http, defineChain, privateKeyToAccount } = await getViem();
@@ -404,7 +405,7 @@ async function sendEvm({ chain, data, to, keyName }) {
       nativeCurrency: { name: e.symbol, symbol: e.symbol, decimals: 18 },
       rpcUrls: { default: { http: [rpc] } },
     });
-    const client = createWalletClient({ account, chain: chainDef, transport: http(rpc) });
+    const client = createWalletClient({ account, chain: chainDef, transport: http(rpc, httpOptions(rpc)) });
     const hash = await client.sendTransaction({ to, data, value: 0n });
     return { ok: true, tx: hash, from: account.address };
   } catch (err) {

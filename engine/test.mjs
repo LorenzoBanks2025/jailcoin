@@ -185,7 +185,7 @@ eq("a 300x jump says why", /changed/.test(r.out), true);
 // --- the confirm pass -------------------------------------------------------
 // A hash in the ledger is not a receipt. With no RPC the pass must confirm nothing and say so.
 run("update mint set tx_hash = '0x' || printf('%064d', 1) where id = (select min(id) from mint)");
-const cleanEnv = { ...process.env, RPC_URL_POLYGON: "", RPC_URL_BASE: "", RPC_URL_SOLANA: "" };
+const cleanEnv = { ...process.env, RPC_URL_POLYGON: "", RPC_URL_BASE: "", RPC_URL_SOLANA: "", TATUM_API_KEY: "" };
 const c = spawnSync(process.execPath, [path.join(ROOT, "engine", "batch.mjs"), "--confirm", "--db", DB], {
   cwd: ROOT,
   encoding: "utf8",

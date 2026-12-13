@@ -8,7 +8,7 @@
 // One lock, one log row per step, stop on the first failure.
 // Exit codes: 0 ok · 1 a step failed · 3 another cycle holds the lock.
 
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { openSync, closeSync, writeSync, readFileSync, existsSync, unlinkSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { openLedger } from "./db.mjs";
@@ -117,21 +117,53 @@ if ((DRY || EXPLICIT_SNAP) && !snapReady(SNAP)) {
 }
 
 // --- steps -------------------------------------------------------------------
+// Stream the child's output as it arrives. A crawl runs for seven minutes and prints one line
+// per page; a buffered spawnSync would hide every one of those lines until the end, so the
+// admin page would show a still bar and an empty log for the whole run.
 function step(job, cmd, cmdArgs, cwd = ROOT) {
   console.log(`\n=== ${job} ===  ${path.basename(cmd)} ${cmdArgs.join(" ")}`);
   const t0 = Date.now();
-  const r = spawnSync(cmd, cmdArgs, { cwd, encoding: "utf8", timeout: 45 * 60 * 1000 });
-  const out = `${r.stdout || ""}${r.stderr || ""}`.trim();
-  if (out) console.log(out);
-  const ms = Date.now() - t0;
-  const ok = r.status === 0;
-  const tail = out.split("\n").slice(-4).join(" | ");
-  log(job, ok, `${r.status === null ? `signal ${r.signal}` : `exit ${r.status}`} in ${ms}ms: ${tail}`, LABEL);
-  if (!ok) {
-    console.error(`\n${job} FAILED (exit ${r.status}${r.signal ? `, ${r.signal}` : ""}) — stopping the cycle`);
-    process.exit(1);
-  }
-  return out;
+  return new Promise((resolve) => {
+    const child = spawn(cmd, cmdArgs, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const tail = [];
+    let partial = "";
+    const take = (chunk) => {
+      const text = chunk.toString("utf8");
+      process.stdout.write(text);
+      partial += text;
+      const parts = partial.split("\n");
+      partial = parts.pop() ?? "";
+      for (const line of parts) {
+        if (!line.trim()) continue;
+        tail.push(line);
+        if (tail.length > 40) tail.shift();
+      }
+    };
+    child.stdout.on("data", take);
+    child.stderr.on("data", take);
+    const timer = setTimeout(() => {
+      console.error(`\n${job} took longer than 45 minutes: stopping it`);
+      child.kill("SIGKILL");
+    }, 45 * 60 * 1000);
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      console.error(`\n${job} could not start: ${err.message}`);
+      log(job, 0, `could not start: ${err.message}`, LABEL);
+      process.exit(1);
+    });
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      if (partial.trim()) tail.push(partial);
+      const ms = Date.now() - t0;
+      const ok = code === 0;
+      log(job, ok, `${code === null ? `signal ${signal}` : `exit ${code}`} in ${ms}ms: ${tail.slice(-4).join(" | ")}`, LABEL);
+      if (!ok) {
+        console.error(`\n${job} FAILED (exit ${code}${signal ? `, ${signal}` : ""}) — stopping the cycle`);
+        process.exit(1);
+      }
+      resolve();
+    });
+  });
 }
 
 const node = process.execPath;
@@ -145,7 +177,7 @@ if (DRY) {
   log("crawl", 1, "skipped (dry-run)");
 } else {
   // --out is absolute on a server, so the crawl does not depend on its own working directory.
-  step("crawl", node, ["crawl.mjs", "--out", path.resolve(ROOT, SNAPSHOT_ROOT, LABEL)], path.join(ROOT, "scraper"));
+  await step("crawl", node, ["crawl.mjs", "--out", path.resolve(ROOT, SNAPSHOT_ROOT, LABEL)], path.join(ROOT, "scraper"));
   // The crawl exited 0, so it should have written the rows. If it did not, stop here:
   // ingest would otherwise fail with a less useful message.
   if (!snapReady(SNAP)) {
@@ -164,15 +196,15 @@ if (DRY) {
   log("anchor", 1, "skipped (dry-run)");
 } else {
   // Exit 0 with "already ingested" is not an error: the label is the guard.
-  step("ingest", node, [path.join("engine", "run.mjs"), "--snapshot", SNAP, "--label", LABEL, "--db", DB]);
-  step("anchor", node, [path.join("engine", "anchor.mjs"), "--label", LABEL, "--db", DB]);
+  await step("ingest", node, [path.join("engine", "run.mjs"), "--snapshot", SNAP, "--label", LABEL, "--db", DB]);
+  await step("anchor", node, [path.join("engine", "anchor.mjs"), "--label", LABEL, "--db", DB]);
 }
 
 // 4. batch. Optional: the ledger is useful before its token exists.
 if (existsSync(path.join(ROOT, "engine", "batch.mjs"))) {
   const bArgs = [path.join("engine", "batch.mjs"), "--label", LABEL, "--db", DB];
   if (SEND) bArgs.push("--send");
-  step("batch", node, bArgs);
+  await step("batch", node, bArgs);
 } else {
   console.log("\n=== batch ===  skipped: engine/batch.mjs does not exist yet");
   log("batch", 1, "skipped: no batcher");
@@ -180,7 +212,7 @@ if (existsSync(path.join(ROOT, "engine", "batch.mjs"))) {
 
 // 4b. confirm. A mint is not confirmed until its receipt has confirm_blocks behind it.
 if (SEND && existsSync(path.join(ROOT, "engine", "batch.mjs"))) {
-  step("confirm", node, [path.join("engine", "batch.mjs"), "--confirm", "--db", DB]);
+  await step("confirm", node, [path.join("engine", "batch.mjs"), "--confirm", "--db", DB]);
 } else {
   const why = SEND ? "no batcher" : DRY ? "dry run: nothing was sent" : "no-send: nothing was sent";
   console.log(`\n=== confirm ===  skipped (${why})`);
@@ -188,7 +220,7 @@ if (SEND && existsSync(path.join(ROOT, "engine", "batch.mjs"))) {
 }
 
 // 5. reconcile. A dry run still checks the ledger arithmetic, it just cannot read the chains.
-step("reconcile", node, [path.join("engine", "reconcile.mjs"), "--db", DB, ...(DRY ? ["--dry-run"] : [])]);
+await step("reconcile", node, [path.join("engine", "reconcile.mjs"), "--db", DB, ...(DRY ? ["--dry-run"] : [])]);
 
 // 6. bridge backing (§7.4). No network on a dry run or a no-send run.
 //    A gap pauses the minter and makes this cycle exit 2. Native mode is not a failure.

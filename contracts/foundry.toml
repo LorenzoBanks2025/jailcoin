@@ -1,0 +1,11 @@
+[profile.default]
+src = "."
+test = "test"
+out = "out"
+libs = ["node_modules"]
+skip = ["node_modules/**", "out/**", "cache/**", "build/**"]
+remappings = ["@openzeppelin/=node_modules/@openzeppelin/"]
+solc_version = "0.8.30"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200

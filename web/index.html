@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JailCoin — public dashboard</title>
+  <meta name="description" content="Public numbers for JailCoin: supply, treasury, issuance and anchors.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="public">
+  <header class="site-header">
+    <div class="wrap">
+      <h1 class="brand"><span class="coin" aria-hidden="true"></span>JailCoin</h1>
+      <p class="tagline">One block per scrape. One hash per block. Public numbers, no names.</p>
+      <nav class="site-nav" aria-label="Sections">
+        <a href="#overview">Overview</a>
+        <a href="#supply">Supply</a>
+        <a href="#history">History</a>
+        <a href="#issuance">Issuance</a>
+        <a href="#treasury">Treasury</a>
+        <a href="#staking">Staking</a>
+        <a href="#liquidity">Liquidity</a>
+        <a href="#governance">Governance</a>
+        <a href="#bridge">Cross-chain</a>
+        <a href="#blocks">Blocks</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="state" id="page-state" aria-live="polite">Loading…</p>
+
+    <section class="card" id="overview">
+      <h2>Overview</h2>
+      <p class="hint">The canonical supply, what the treasury holds, and the last block.</p>
+      <div class="stats" id="overview-stats"></div>
+      <p class="state" id="overview-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="supply">
+      <h2>Supply per chain</h2>
+      <p class="hint">Polygon is canonical. Base and Solana hold the same coins, minted in the same block.</p>
+      <div id="supply-body"></div>
+      <p class="state" id="supply-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="history">
+      <h2>Supply history</h2>
+      <p class="hint">Coins added by each block, and the running total.</p>
+      <div id="history-body"></div>
+      <p class="state" id="history-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="issuance">
+      <h2>Issuance history</h2>
+      <p class="hint">Every scraped block: what it saw and what it minted.</p>
+      <div id="issuance-body"></div>
+      <p class="state" id="issuance-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="treasury">
+      <h2>Treasury</h2>
+      <p class="hint">All new coins go here. An award moves coins out; it never mints.</p>
+      <div id="treasury-body"></div>
+      <h3 class="hint" style="margin-top:1.1rem">Coins paid out</h3>
+      <div id="treasury-tx-body"></div>
+      <p class="state" id="treasury-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="staking">
+      <h2>Staking</h2>
+      <p class="hint">Locked coins and funded rewards.</p>
+      <div id="staking-body"></div>
+      <p class="state" id="staking-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="liquidity">
+      <h2>Liquidity</h2>
+      <p class="hint">Pools that hold JAIL.</p>
+      <div id="liquidity-body"></div>
+      <p class="state" id="liquidity-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="governance">
+      <h2>Governance</h2>
+      <p class="hint">Proposals and votes from token holders.</p>
+      <div id="governance-body"></div>
+      <p class="state" id="governance-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="bridge">
+      <h2>Cross-chain</h2>
+      <p class="hint">How coins move between chains.</p>
+      <div id="bridge-body"></div>
+      <p class="state" id="bridge-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="blocks">
+      <h2>Blocks and anchors</h2>
+      <p class="hint">Each block has two roots: the roster it saw and the coins it minted.</p>
+      <div id="blocks-body"></div>
+      <p class="state" id="blocks-state" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      Public dashboard. No account. No inmate data: names, MDOC numbers and release dates never
+      leave the operator's machine. <a href="/app/admin.html">Admin sign-in</a>.
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

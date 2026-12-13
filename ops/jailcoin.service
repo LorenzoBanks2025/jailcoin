@@ -1,0 +1,21 @@
+# JailCoin daily cycle. Edit the paths and the user before installing.
+#   sudo cp ops/jailcoin.service ops/jailcoin.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now jailcoin.timer
+[Unit]
+Description=JailCoin daily cycle (crawl, ingest, anchor, batch, reconcile)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jailcoin
+WorkingDirectory=/opt/jailcoin
+# RPC URLs, token addresses, treasury addresses, minter keys. chmod 600, owner root.
+EnvironmentFile=/etc/jailcoin/jailcoin.env
+ExecStart=/usr/bin/node engine/daily.mjs
+TimeoutStartSec=45min
+StandardOutput=append:/var/log/jailcoin/daily.log
+StandardError=append:/var/log/jailcoin/daily.log
+# The lock and the exit code are the real signal. No restart loop: a failed cycle must
+# stay failed until a human looks at it.
+Restart=no

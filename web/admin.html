@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JailCoin — admin</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="admin">
+  <header class="site-header">
+    <div class="wrap">
+      <h1 class="brand"><span class="coin" aria-hidden="true"></span>JailCoin admin</h1>
+      <p class="tagline">Wallet sign-in. Only wallets on the admin list get in.</p>
+      <nav class="site-nav" aria-label="Sections">
+        <a href="#status">Status</a>
+        <a href="#reconciliation">Reconciliation</a>
+        <a href="#issuance-admin">Issuance</a>
+        <a href="#treasury-admin">Treasury</a>
+        <a href="#audit">Audit</a>
+        <a href="/app/">Public dashboard</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" id="signin">
+      <h2>Sign in</h2>
+      <p class="hint">Sign a short text with your wallet. The signature proves you hold the key. It moves no coins and costs no gas.</p>
+
+      <label class="field" for="wallet">Wallet address</label>
+      <input type="text" id="wallet" name="wallet" autocomplete="off" spellcheck="false"
+             placeholder="0x…" inputmode="text">
+
+      <div class="row">
+        <button type="button" id="btn-challenge" class="primary">Get challenge</button>
+        <button type="button" id="btn-wallet-sign" class="hidden">Sign with wallet</button>
+      </div>
+
+      <div id="challenge-box" class="hidden">
+        <label class="field" for="challenge">Text to sign (byte for byte)</label>
+        <pre class="box" id="challenge"></pre>
+
+        <label class="field" for="signature">Signature</label>
+        <textarea id="signature" spellcheck="false" placeholder="0x… 65 bytes of hex"></textarea>
+        <p class="hint">No wallet extension? Sign the text in another tool and paste the signature here.</p>
+
+        <div class="row">
+          <button type="button" id="btn-verify" class="primary">Sign in</button>
+        </div>
+      </div>
+
+      <p class="state" id="signin-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card hidden" id="session">
+      <h2>Session</h2>
+      <dl class="kv">
+        <dt>Wallet</dt><dd class="mono" id="session-wallet">-</dd>
+        <dt>Role</dt><dd><span class="pill" id="session-role">-</span></dd>
+        <dt>Until</dt><dd id="session-expires">-</dd>
+      </dl>
+      <div class="row">
+        <button type="button" id="btn-refresh">Refresh all</button>
+        <button type="button" id="btn-logout">Sign out</button>
+      </div>
+    </section>
+
+    <section class="card" id="status">
+      <h2>System status</h2>
+      <div id="status-body"></div>
+      <p class="state" id="status-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="reconciliation">
+      <h2>Reconciliation</h2>
+      <p class="hint">The ledger against each chain. A missing chain read is not a pass.</p>
+      <div id="reconciliation-body"></div>
+      <div class="row">
+        <button type="button" id="btn-reconcile">Run reconcile now</button>
+      </div>
+      <pre class="box hidden" id="reconcile-output"></pre>
+      <p class="state" id="reconciliation-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="issuance-admin">
+      <h2>Issuance</h2>
+      <div id="issuance-admin-body"></div>
+      <p class="state" id="issuance-admin-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="treasury-admin">
+      <h2>Treasury</h2>
+      <div id="treasury-admin-body"></div>
+      <h3 class="hint" style="margin-top:1.1rem">Outflows</h3>
+      <div id="treasury-admin-tx"></div>
+      <p class="state" id="treasury-admin-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="danger">
+      <h2>Emergency controls</h2>
+      <p class="hint">Pause stops every new award and every new mint. Existing coins do not move.</p>
+      <div class="row">
+        <button type="button" class="danger" id="btn-pause">Pause</button>
+        <button type="button" id="btn-resume">Resume</button>
+      </div>
+      <p class="state" id="danger-state" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="audit">
+      <h2>Audit log</h2>
+      <p class="hint">The last 50 authenticated actions.</p>
+      <div id="audit-body"></div>
+      <p class="state" id="audit-state" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">Admin dashboard. No keys are shown here. All actions are logged.</div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

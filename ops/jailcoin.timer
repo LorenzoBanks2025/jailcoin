@@ -1,0 +1,14 @@
+# Timer for ops/jailcoin.service. Times are UTC.
+#   09:17 UTC is 04:17 in Maine: the state site says it updates daily, and this is a quiet hour
+#   for both the source and our RPC endpoints.
+# Persistent=true runs a missed cycle after a reboot instead of silently skipping a day.
+[Unit]
+Description=Run the JailCoin daily cycle
+
+[Timer]
+OnCalendar=*-*-* 09:17:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

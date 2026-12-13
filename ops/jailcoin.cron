@@ -1,0 +1,13 @@
+# JailCoin daily cycle, for hosts without systemd.
+# Install with: crontab -e   (then paste the line below, with your real paths)
+#
+# Cron runs in the host timezone, not UTC. Check with `date`. On a UTC host this is 09:17 UTC.
+# Keep the same minute every day: the block label is the UTC date, and a second run on the
+# same day is refused by the label.
+#
+# The lock in engine/daily.mjs makes a manual run and the cron run safe against each other.
+
+17 9 * * * cd /opt/jailcoin && /usr/bin/node engine/daily.mjs >> /var/log/jailcoin/daily.log 2>&1
+
+# Back up first, an hour before the cycle:
+17 8 * * * cd /opt/jailcoin && ops/backup.sh /var/backups/jailcoin >> /var/log/jailcoin/backup.log 2>&1

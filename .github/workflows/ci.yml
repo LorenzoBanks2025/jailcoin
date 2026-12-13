@@ -1,0 +1,72 @@
+# Every push and pull request: the mint rules, the API, the compiler, the contracts.
+# No deploy step and no secrets. Production is a manual decision.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: engine, api, compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: install
+        run: |
+          npm ci
+          npm ci --prefix scraper
+          npm ci --prefix contracts
+
+      # 84 of the mint rule and daily guards, 15 of the bridge formulas, 27 each of the
+      # Safe plan/check and the deploy preflight.
+      - name: engine and ops tests
+        run: |
+          node engine/test.mjs
+          node engine/test-bridge.mjs
+          node ops/test-safe.mjs
+          node ops/test-preflight.mjs
+
+      # The smoke run copies data/ledger.db, so it needs a ledger. There is no fixture in
+      # git yet — data/ is ignored on purpose. The step skips itself when the file is absent
+      # and runs in full on a machine that has crawled at least once.
+      - name: api smoke
+        run: |
+          if [ -f data/ledger.db ]; then
+            bash api/smoke.sh
+          else
+            echo "no data/ledger.db in this checkout: skipping api/smoke.sh"
+          fi
+
+      - name: compile the contracts with solc
+        run: node contracts/compile.mjs
+
+  contracts:
+    name: foundry tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      # forge needs @openzeppelin/contracts from contracts/node_modules (the remapping).
+      - name: install
+        run: npm ci --prefix contracts
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - name: forge test
+        working-directory: contracts
+        run: forge test -vv

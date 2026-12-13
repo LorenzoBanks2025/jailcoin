@@ -1,0 +1,58 @@
+# JailCoin on one host.
+#
+#   cp .env.example .env          # then fill it in; never commit .env
+#   docker compose build
+#   docker compose up -d api      # the HTTP service
+#   docker compose run --rm daily # one daily cycle, then the container exits
+#
+# The daily job is not a long-running service. Run it from cron on the host:
+#   15 3 * * * cd /srv/jailcoin && docker compose run --rm daily >> /var/log/jailcoin.log 2>&1
+#
+# Every secret comes from .env (env_file). Nothing is hard-coded here.
+services:
+  api:
+    build: .
+    image: jailcoin:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      LEDGER_DB: /app/data/ledger.db
+    ports:
+      - "3000:3000"
+    volumes:
+      # The ledger, the WAL files and pepper.txt all live in this one volume.
+      # Back it up as a unit: a ledger without its pepper cannot match any person again.
+      - jailcoin-data:/app/data
+      # If you keep the pepper outside the volume, mount it read-only instead:
+      # - ./secrets/pepper.txt:/app/data/pepper.txt:ro
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  daily:
+    build: .
+    image: jailcoin:local
+    profiles:
+      - jobs
+    env_file:
+      - .env
+    environment:
+      LEDGER_DB: /app/data/ledger.db
+    # --no-send builds the batches and checks the supply but broadcasts nothing.
+    # Drop the flag only when the keys in .env are funded and you mean it.
+    command: ["node", "engine/daily.mjs", "--no-send"]
+    volumes:
+      - jailcoin-data:/app/data
+    restart: "no"
+
+volumes:
+  jailcoin-data:

@@ -1,0 +1,12 @@
+node_modules/
+scraper/data/
+data/
+backups/
+contracts/build/
+contracts/node_modules/
+contracts/out/
+contracts/cache/
+.env
+.env.*
+
+!.env.example

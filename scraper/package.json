@@ -1,0 +1,13 @@
+{
+  "name": "jailcoin-scraper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "crawl": "node crawl.mjs",
+    "profile": "node profile.mjs"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  }
+}

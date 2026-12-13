@@ -1,0 +1,21 @@
+# Keep the build context small and free of secrets and local state.
+.git
+.gitignore
+.github
+node_modules
+scraper/node_modules
+contracts/node_modules
+data
+scraper/data
+backups
+contracts/out
+contracts/cache
+contracts/build
+docs
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+.env.*
+pepper.txt

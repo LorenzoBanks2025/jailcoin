@@ -45,10 +45,14 @@ Every new coin goes to the treasury. An award is a transfer out of the treasury,
 | Page | Who | What |
 |---|---|---|
 | `/app/` | anyone, no account | supply, history, issuance, treasury, staking, governance, blocks and roots |
-| `/app/admin.html` | a wallet in `ADMIN_WALLETS` | status, reconciliation, issuance, treasury, pause, audit |
+| `/app/admin` (also `/app/admin.html`) | a wallet in `ADMIN_WALLETS` | status, reconciliation, issuance, treasury, pause, audit |
 
 Sign-in is a signed message: the page asks the server for a challenge, the wallet signs it, and the
 server returns a 12-hour session. No password, no seed phrase, no key in the browser.
+
+Both pages are one Svelte 5 app in `ui/`, built by Vite. The Docker image and CI build it; the API
+serves `ui/dist` at `/app/`. The old hand-written pages in `web/` remain only as a fallback for a
+checkout that has not run the build.
 
 ## Commands
 
@@ -73,6 +77,9 @@ server returns a 12-hour session. No password, no seed phrase, no key in the bro
 | `node engine/test-rpc.mjs` | 30 tests of the node choice and the key header, no network |
 | `node ops/test-preflight.mjs` | 27 preflight tests against a mock RPC |
 | `bash api/smoke.sh` | 102 tests of the API, against a copy of the ledger |
+| `npm run ui:check` | typecheck the dashboard with `svelte-check` |
+| `npm run ui:build` | build the dashboard into `ui/dist` |
+| `npm run ui:dev` | Vite dev server on :5173, calling the API on :3000 |
 | `node api/cli.mjs <cmd>` | keys, treasury, caps, pause, audit |
 | `cd contracts && forge test` | 52 contract tests, offline |
 | `node engine/bridge.mjs` | cross-chain backing check; `--dry-run` needs no network |

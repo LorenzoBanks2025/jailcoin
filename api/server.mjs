@@ -9,6 +9,7 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { openLedger, CHAINS, DEFAULTS } from "../engine/db.mjs";
@@ -888,7 +889,7 @@ h1{margin-bottom:.2rem}small{color:#666}</style>
 <tr><td><code>POST /v1/admin/issuance/reconcile</code></td><td>admin — reads the chains</td></tr>
 <tr><td><code>POST /v1/admin/treasury/proposals</code></td><td>admin</td></tr>
 <tr><td><code>POST /v1/admin/system/pause</code> · <code>resume</code></td><td>admin</td></tr>
-<tr><td><a href="/app">/app</a></td><td>public dashboard, when <code>web/</code> exists</td></tr>
+<tr><td><a href="/app">/app</a></td><td>public dashboard (Svelte build in <code>ui/dist</code>)</td></tr>
 <tr><td><code>GET /stats</code></td><td>public — <a href="/stats">numbers page</a></td></tr>
 <tr><td><code>GET /v1/stats</code></td><td>public</td></tr>
 <tr><td><code>GET /v1/blocks</code></td><td>public</td></tr>
@@ -910,7 +911,11 @@ h1{margin-bottom:.2rem}small{color:#666}</style>
 <p>First key: <code>node api/cli.mjs create-key --name admin --role admin</code></p>`;
 
 // --- static files for the dashboard (§14) ------------------------------------
-const WEB_DIR = path.join(process.cwd(), "web");
+// The Svelte build in ui/dist wins. The old hand-written pages in web/ stay as a fallback,
+// so a checkout without a UI build still serves something at /app/.
+const WEB_DIR = existsSync(path.join(process.cwd(), "ui", "dist", "index.html"))
+  ? path.join(process.cwd(), "ui", "dist")
+  : path.join(process.cwd(), "web");
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -930,13 +935,31 @@ async function serveStatic(res, pathname, headOnly) {
   if (!file.startsWith(WEB_DIR + path.sep)) return fail(res, 400, "bad_path", "bad path");
   try {
     const buf = await readFile(file);
+    // Vite writes content hashes into asset names, so those never change under the same URL.
+    const hashed = rel.startsWith("/assets/");
     res.writeHead(200, {
       "content-type": MIME[path.extname(file)] || "application/octet-stream",
-      "cache-control": "no-store",
+      "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-store",
       "x-content-type-options": "nosniff",
     });
     return res.end(headOnly ? undefined : buf);
   } catch {
+    // One page, two routes: /app/admin and the old /app/admin.html are client-side routes,
+    // so they get the shell. A missing asset keeps its 404.
+    const ext = path.extname(rel);
+    if (ext === "" || ext === ".html") {
+      try {
+        const shell = await readFile(path.join(WEB_DIR, "index.html"));
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        });
+        return res.end(headOnly ? undefined : shell);
+      } catch {
+        // No build and no fallback page: report the missing path.
+      }
+    }
     return fail(res, 404, "not_found", `${pathname} is not a file`);
   }
 }

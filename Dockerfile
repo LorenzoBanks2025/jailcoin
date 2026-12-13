@@ -16,7 +16,17 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY scraper/package.json scraper/package-lock.json ./scraper/
 RUN cd scraper && npm ci --omit=dev && npm cache clean --force
 
-# --- stage 2: runtime -------------------------------------------------------
+# --- stage 2: the Svelte dashboard ------------------------------------------
+# Built here, never on the server. The output is static files: one HTML file, one JS file,
+# one CSS file. Vite hashes the asset names, so the API can cache them forever.
+FROM node:24-bookworm-slim AS ui
+WORKDIR /app/ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci && npm cache clean --force
+COPY ui/ ./
+RUN npm run build
+
+# --- stage 3: runtime -------------------------------------------------------
 # Plain Node, no build step. Non-root user, no secrets in any layer, one health check.
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
@@ -31,7 +41,7 @@ COPY package.json package-lock.json ./
 COPY engine ./engine
 COPY api ./api
 COPY scraper/crawl.mjs scraper/profile.mjs scraper/reparse.mjs scraper/package.json ./scraper/
-COPY web ./web
+COPY --from=ui /app/ui/dist ./ui/dist
 COPY ops ./ops
 COPY README.md ./
 

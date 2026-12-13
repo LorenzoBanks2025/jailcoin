@@ -15,5 +15,6 @@ contracts/lib
 *.db
 *.db-wal
 *.db-shm
+ui/dist
 pepper.txt
 backups

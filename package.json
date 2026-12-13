@@ -11,6 +11,9 @@
     "test": "node engine/test.mjs && node engine/test-rpc.mjs && node engine/test-bridge.mjs && node ops/test-safe.mjs && node ops/test-preflight.mjs",
     "smoke": "bash api/smoke.sh",
     "api": "node api/server.mjs",
+    "ui:dev": "npm run dev --prefix ui",
+    "ui:check": "npm run check --prefix ui",
+    "ui:build": "npm run build --prefix ui",
     "daily": "node engine/daily.mjs",
     "keys": "node ops/keys.mjs plan"
   },

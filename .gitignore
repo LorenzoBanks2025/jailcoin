@@ -10,3 +10,8 @@ contracts/cache/
 .env.*
 
 !.env.example
+
+# screenshots taken during review
+review/
+ui/dist/
+ui/node_modules/

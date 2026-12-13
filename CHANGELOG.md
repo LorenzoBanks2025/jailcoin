@@ -21,6 +21,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The testnet deploy script and workflows use Tatum when no RPC URL secret is set.
 - `.env.example` lists the names the code actually reads.
+- Render blueprint (`render.yaml`) with a disk, a health check, and one container that runs the
+  API and the daily timer. `ops/render/start.sh` starts both.
+- `.dockerignore`, so the ledger, the pepper and `.env` never enter a build context.
 
 ## [0.1.0-alpha] — 2026-12-13
 

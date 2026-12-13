@@ -1,0 +1,50 @@
+# Render blueprint. Create a Blueprint in the Render dashboard from this repo.
+#
+# One web service runs the API and the daily cycle in the same container, because a
+# Render disk attaches to one service only. See docs/RENDER.md.
+#
+# The free plan does not support disks and sleeps when idle. This file asks for
+# plan: starter, which does.
+services:
+  - type: web
+    name: jailcoin
+    runtime: docker
+    plan: starter
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    dockerCommand: /app/ops/render/start.sh
+    healthCheckPath: /v1/health
+    autoDeploy: true
+    disk:
+      name: jailcoin-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # The ledger, its WAL files and the pepper sit on the disk. Back the disk up.
+      - key: LEDGER_DB
+        value: /app/data/ledger.db
+      # Render terminates TLS and sets x-forwarded-for. The API reads it only with this.
+      - key: TRUST_PROXY
+        value: "1"
+      # One key gives every chain a node. Set the value in the dashboard, never here.
+      - key: TATUM_API_KEY
+        sync: false
+      # Wallets that may sign in to /app/admin.html.
+      - key: ADMIN_WALLETS
+        sync: false
+      # Leave empty to accept every IP. Set it once you know the game server's IPs.
+      - key: ALLOW_IPS
+        sync: false
+      # 03:15 UTC = 22:15 in Maine the evening before. The state site updates by day.
+      - key: DAILY_AT
+        value: "03:15"
+      - key: DAILY_SCHEDULE
+        value: "1"
+      # --no-send builds and checks the batches but broadcasts nothing.
+      # Set --send here only when the minter keys are set and funded.
+      - key: DAILY_FLAGS
+        value: "--no-send"
+      - key: DAILY_MINT_CAP
+        value: "3000"

@@ -1,21 +1,19 @@
-# Keep the build context small and free of secrets and local state.
+# Keep the build context small and private.
+# The ledger and the pepper never leave the machine, and never enter an image layer.
 .git
-.gitignore
 .github
-node_modules
-scraper/node_modules
-contracts/node_modules
 data
-scraper/data
-backups
-contracts/out
-contracts/cache
+node_modules
+*/node_modules
 contracts/build
-docs
+contracts/cache
+contracts/out
+contracts/lib
+.env
+.env.*
+!.env.example
 *.db
 *.db-wal
 *.db-shm
-*.log
-.env
-.env.*
 pepper.txt
+backups

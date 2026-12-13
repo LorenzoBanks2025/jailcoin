@@ -95,14 +95,18 @@ if (!LABEL) {
 // into snapshots/<label>. A replay uses any snapshot you point it at.
 const LABEL_SNAP = path.join("scraper", "data", "snapshots", LABEL);
 const NEWEST = newestSnapshot();
-const SNAP = arg("snapshot") ||
+const EXPLICIT_SNAP = arg("snapshot");
+// A real run has not crawled yet, so its snapshot cannot exist: the crawl step below
+// writes it. Only check it afterwards. A dry run and an explicit path must exist now.
+const SNAP = EXPLICIT_SNAP ||
   (DRY
     ? existsSync(path.join(LABEL_SNAP, "rows.jsonl"))
       ? LABEL_SNAP
       : NEWEST && path.join("scraper", "data", "snapshots", NEWEST)
     : LABEL_SNAP);
-if (!SNAP || !existsSync(path.join(SNAP, "rows.jsonl"))) {
-  console.error(`no snapshot to replay for label ${LABEL} (looked in ${LABEL_SNAP}). Pass --snapshot <dir>.`);
+const snapReady = (p) => Boolean(p) && existsSync(path.join(p, "rows.jsonl"));
+if ((DRY || EXPLICIT_SNAP) && !snapReady(SNAP)) {
+  console.error(`no snapshot to replay for label ${LABEL} (looked in ${SNAP || LABEL_SNAP}). Pass --snapshot <dir>.`);
   process.exit(1);
 }
 
@@ -135,6 +139,13 @@ if (DRY) {
   log("crawl", 1, "skipped (dry-run)");
 } else {
   step("crawl", node, ["crawl.mjs", "--out", path.join("data", "snapshots", LABEL)], path.join(ROOT, "scraper"));
+  // The crawl exited 0, so it should have written the rows. If it did not, stop here:
+  // ingest would otherwise fail with a less useful message.
+  if (!snapReady(SNAP)) {
+    console.error(`crawl finished but wrote no rows to ${SNAP} — stopping the cycle`);
+    log("crawl", 0, `no rows.jsonl in ${SNAP}`, LABEL);
+    process.exit(1);
+  }
 }
 
 // 2. ingest and 3. anchor. Both write. A dry run must not write, or a "test" replay

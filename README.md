@@ -83,6 +83,7 @@ server returns a 12-hour session. No password, no seed phrase, no key in the bro
 | `cd contracts && node compile.mjs` | compile all four contracts to `build/` |
 | `ops/backup.sh /some/dir` | checkpoint the WAL, copy the ledger and the pepper |
 | `docker compose up api` | the API in a container, port 3000 |
+| Render blueprint | `render.yaml`: one container runs the API and the daily timer on a disk. See [docs/RENDER.md](docs/RENDER.md) |
 
 ## Environment variables
 

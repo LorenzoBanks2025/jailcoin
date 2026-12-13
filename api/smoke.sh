@@ -7,7 +7,16 @@ export PORT=${PORT:-3100}
 pkill -f "node api/server.mjs" 2>/dev/null; sleep 0.3   # never talk to a stale server
 DB=/tmp/jailcoin-api-test-$$.db
 rm -f "$DB" "$DB-wal" "$DB-shm"
-cp data/ledger.db "$DB"
+
+# Use the real ledger when it has blocks. Otherwise build a throwaway one, so this
+# script also runs on a fresh clone and in CI, where data/ is not committed.
+blocks() { node -e 'const {DatabaseSync}=require("node:sqlite");try{const d=new DatabaseSync(process.argv[1]);console.log(d.prepare("select count(*) c from crawl").get().c)}catch{console.log(0)}' "$1" 2>/dev/null || echo 0; }
+SRC=data/ledger.db
+if [ "$(blocks "$SRC")" = "0" ]; then
+  SRC=$(node api/fixture.mjs) || { echo "could not build a fixture ledger"; exit 1; }
+  echo "no seeded ledger: using a fixture at $SRC"
+fi
+cp "$SRC" "$DB"
 export LEDGER_DB="$DB"
 
 SUFFIX=$(date +%s)

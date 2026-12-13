@@ -101,7 +101,7 @@ const chainEnv = (port) => ({
 // --- lock and mint, fully backed --------------------------------------------
 {
   const { server, port } = await mockChain({ polygonSupply: 1000, baseSupply: 300, balance: 400, solanaAmount: 100 * 1e9 });
-  const r = await run(["--json"], {
+  const r = await run(["--json", "--db", DB], {
     BRIDGE_PROVIDER: "layerzero",
     BRIDGE_ESCROW_POLYGON: ESCROW,
     ...chainEnv(port),
@@ -119,7 +119,7 @@ const chainEnv = (port) => ({
 // --- unbacked ---------------------------------------------------------------
 {
   const { server, port } = await mockChain({ polygonSupply: 1000, baseSupply: 300, balance: 100, solanaAmount: 100 * 1e9 });
-  const r = await run(["--json"], {
+  const r = await run(["--json", "--db", DB], {
     BRIDGE_PROVIDER: "ccip",
     BRIDGE_ESCROW_POLYGON: ESCROW,
     ...chainEnv(port),
@@ -144,7 +144,7 @@ const chainEnv = (port) => ({
 
 // --- bad provider -----------------------------------------------------------
 {
-  const r = await run(["--json"], { BRIDGE_PROVIDER: "my-custom-bridge", BRIDGE_ESCROW_POLYGON: ESCROW });
+  const r = await run(["--json", "--db", DB], { BRIDGE_PROVIDER: "my-custom-bridge", BRIDGE_ESCROW_POLYGON: ESCROW });
   const j = JSON.parse(r.out || "{}");
   ok("an unknown provider fails", j.state === "fail" && r.code === 1, `${j.state} exit ${r.code}`);
 }

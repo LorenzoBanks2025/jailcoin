@@ -36,16 +36,10 @@ jobs:
           node ops/test-safe.mjs
           node ops/test-preflight.mjs
 
-      # The smoke run copies data/ledger.db, so it needs a ledger. There is no fixture in
-      # git yet — data/ is ignored on purpose. The step skips itself when the file is absent
-      # and runs in full on a machine that has crawled at least once.
+      # api/smoke.sh builds its own throwaway ledger when data/ is absent, so this runs
+      # in full on a fresh clone. Real data is never committed.
       - name: api smoke
-        run: |
-          if [ -f data/ledger.db ]; then
-            bash api/smoke.sh
-          else
-            echo "no data/ledger.db in this checkout: skipping api/smoke.sh"
-          fi
+        run: bash api/smoke.sh
 
       - name: compile the contracts with solc
         run: node contracts/compile.mjs

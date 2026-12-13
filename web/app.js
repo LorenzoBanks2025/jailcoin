@@ -154,9 +154,33 @@
     if (err.offline) return "Cannot reach the API. Start it with: node api/server.mjs";
     if (err.status === 401) return "Not signed in, or the session expired.";
     if (err.status === 403) return "This wallet is not an admin. Add it to ADMIN_WALLETS on the server.";
+    // A database write that fails usually names a file path. Say what to do about it.
+    if (err.status && /SQLITE_|readonly|unable to open database/i.test(err.message || "")) {
+      return "The server cannot write its database. Give the service a disk: Starter plan, disk at /app/data, LEDGER_DB=/app/data/ledger.db.";
+    }
     if (err.status) return `${err.message} (HTTP ${err.status})`;
     return err.message || "Something went wrong.";
   };
+
+  // A wallet error is long and often quotes an RPC link. Name the cause, and keep the raw text in the tooltip.
+  function explainWalletError(err) {
+    const code = err && (err.code ?? (err.data && err.data.code));
+    const text = String((err && (err.message || err.reason)) || err || "");
+    const low = text.toLowerCase();
+    if (code === 4001 || low.includes("denied") || low.includes("rejected")) {
+      return "You rejected the signature in your wallet. Press Sign with wallet again if that was a mistake.";
+    }
+    if (code === 4100 || low.includes("authorized") || low.includes("permission")) {
+      return "The wallet refused account access. Press Sign with wallet again and approve the request in the wallet.";
+    }
+    if (low.includes("rpc") || low.includes("network") || low.includes("chain") || low.includes("fetch")) {
+      return "The wallet cannot reach its own network. Switch the wallet to Ethereum Mainnet, then try again.";
+    }
+    if (code === -32603 || low.includes("internal") || low.includes("ledger") || low.includes("device")) {
+      return "The wallet could not sign. Unlock the wallet or the hardware device, then try again.";
+    }
+    return text ? "The wallet did not sign. Open the wallet, check that it shows this address, then try again." : "The wallet did not sign.";
+  }
 
   // ==========================================================================
   // Public dashboard (§14.2)
@@ -482,11 +506,25 @@
       return setState("signin-state", "No wallet extension found. Paste a signature instead.", "error");
     }
     try {
+      // Ask for account access before signing. MetaMask refuses to sign for a site that never asked
+      // (error 4100: "Unauthorized to perform action").
+      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      const active = String((accounts && accounts[0]) || "").toLowerCase();
+      if (active && active !== wallet.toLowerCase()) {
+        return setState(
+          "signin-state",
+          `The wallet is on ${active}, but the field has ${wallet.toLowerCase()}. Pick that account in the wallet, or change the address in the field.`,
+          "error"
+        );
+      }
       const signature = await window.ethereum.request({ method: "personal_sign", params: [challengeText, wallet] });
       $("signature").value = signature;
       setState("signin-state", "Signature ready. Press Sign in.", "ok");
     } catch (err) {
-      setState("signin-state", `The wallet did not sign: ${err.message || err}`, "error");
+      setState("signin-state", explainWalletError(err), "error");
+      const box = $("signin-state");
+      if (box) box.title = String((err && (err.message || err.reason)) || err || "");
+      console.warn("wallet sign error:", err);
     }
   }
 

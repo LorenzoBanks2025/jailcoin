@@ -45,13 +45,16 @@ COPY --from=ui /app/ui/dist ./ui/dist
 COPY ops ./ops
 COPY README.md ./
 
-# One writable place: the ledger, its WAL files and the pepper file live here.
-# Mount a volume on /app/data. The image itself ships no data and no pepper.
-RUN mkdir -p /app/data && chown -R jailcoin:jailcoin /app/data
+# One writable place: the ledger, its WAL files, the pepper and the crawl snapshots live
+# here. Mount a volume on /app/data. The image itself ships no data and no pepper.
+# /app/scraper belongs to root, so a crawl must not write inside it: SNAPSHOT_ROOT points
+# at the disk instead.
+RUN mkdir -p /app/data/snapshots /app/data/anchors && chown -R jailcoin:jailcoin /app/data
 USER jailcoin
 
 ENV PORT=3000 \
-    LEDGER_DB=/app/data/ledger.db
+    LEDGER_DB=/app/data/ledger.db \
+    SNAPSHOT_ROOT=/app/data/snapshots
 EXPOSE 3000
 
 # No curl in the image: node's fetch does the same job and speaks to the same handler.

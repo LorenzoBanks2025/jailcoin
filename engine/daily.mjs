@@ -73,8 +73,14 @@ const log = (job, ok, detail, label = null) =>
     .run(now(), job, label, ok ? 1 : 0, String(detail || "").slice(0, 500));
 
 // --- label: the block name. One per day, UTC. -------------------------------
+// Where the crawl writes. On a server the repo directory is read-only (the container runs as
+// an unprivileged user), so SNAPSHOT_ROOT points at the writable disk instead.
+const SNAPSHOT_ROOT = process.env.SNAPSHOT_ROOT
+  ? path.resolve(ROOT, process.env.SNAPSHOT_ROOT)
+  : path.join("scraper", "data", "snapshots");
+
 function newestSnapshot() {
-  const dir = path.join(ROOT, "scraper", "data", "snapshots");
+  const dir = path.resolve(ROOT, SNAPSHOT_ROOT);
   if (!existsSync(dir)) return null;
   const dirs = readdirSync(dir)
     .filter((d) => existsSync(path.join(dir, d, "rows.jsonl")))
@@ -93,7 +99,7 @@ if (!LABEL) {
 }
 // The snapshot directory and the block label are two things. A real run writes the crawl
 // into snapshots/<label>. A replay uses any snapshot you point it at.
-const LABEL_SNAP = path.join("scraper", "data", "snapshots", LABEL);
+const LABEL_SNAP = path.join(SNAPSHOT_ROOT, LABEL);
 const NEWEST = newestSnapshot();
 const EXPLICIT_SNAP = arg("snapshot");
 // A real run has not crawled yet, so its snapshot cannot exist: the crawl step below
@@ -102,7 +108,7 @@ const SNAP = EXPLICIT_SNAP ||
   (DRY
     ? existsSync(path.join(LABEL_SNAP, "rows.jsonl"))
       ? LABEL_SNAP
-      : NEWEST && path.join("scraper", "data", "snapshots", NEWEST)
+      : NEWEST && path.join(SNAPSHOT_ROOT, NEWEST)
     : LABEL_SNAP);
 const snapReady = (p) => Boolean(p) && existsSync(path.join(p, "rows.jsonl"));
 if ((DRY || EXPLICIT_SNAP) && !snapReady(SNAP)) {
@@ -138,7 +144,8 @@ if (DRY) {
   console.log(`\n=== crawl ===  skipped (--dry-run), replaying ${SNAP}`);
   log("crawl", 1, "skipped (dry-run)");
 } else {
-  step("crawl", node, ["crawl.mjs", "--out", path.join("data", "snapshots", LABEL)], path.join(ROOT, "scraper"));
+  // --out is absolute on a server, so the crawl does not depend on its own working directory.
+  step("crawl", node, ["crawl.mjs", "--out", path.resolve(ROOT, SNAPSHOT_ROOT, LABEL)], path.join(ROOT, "scraper"));
   // The crawl exited 0, so it should have written the rows. If it did not, stop here:
   // ingest would otherwise fail with a less useful message.
   if (!snapReady(SNAP)) {

@@ -22,9 +22,13 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # The ledger, its WAL files and the pepper sit on the disk. Back the disk up.
+      # The ledger, its WAL files, the pepper and the crawl snapshots sit on the disk.
+      # Back the disk up.
       - key: LEDGER_DB
         value: /app/data/ledger.db
+      # The container user cannot write inside /app/scraper, so snapshots go to the disk.
+      - key: SNAPSHOT_ROOT
+        value: /app/data/snapshots
       # Render terminates TLS and sets x-forwarded-for. The API reads it only with this.
       - key: TRUST_PROXY
         value: "1"

@@ -138,8 +138,12 @@ const TASKS = {
 
 export const TASK_NAMES = Object.keys(TASKS);
 
+// Same root the daily crawl writes to: the disk on a server, the repo on a laptop.
+const snapshotRoot = (cwd) =>
+  env("SNAPSHOT_ROOT") ? path.resolve(cwd, env("SNAPSHOT_ROOT")) : path.join(cwd, "scraper", "data", "snapshots");
+
 const newestSnapshot = (cwd) => {
-  const dir = path.join(cwd, "scraper", "data", "snapshots");
+  const dir = snapshotRoot(cwd);
   if (!existsSync(dir)) return null;
   const rows = readdirSync(dir)
     .filter((d) => existsSync(path.join(dir, d, "rows.jsonl")))

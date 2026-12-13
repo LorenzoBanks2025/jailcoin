@@ -39,6 +39,9 @@ dashboard at `/app/`, and the admin page at `/app/admin.html`.
 
 `PORT` is not in the blueprint. Render injects it, and `api/server.mjs` reads it.
 
+The image also builds the Svelte dashboard in `ui/` in its own stage, and the API serves it at
+`/app/` and `/app/admin`. There is nothing to run on Render for the dashboard.
+
 ## 4. The first day
 
 The disk starts empty. `openLedger` creates the schema, so the API answers at once, but the

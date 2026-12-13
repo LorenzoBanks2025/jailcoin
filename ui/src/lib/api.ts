@@ -1,0 +1,131 @@
+import type { Session } from "./types";
+
+const TOKEN_KEY = "jailcoin.session";
+
+// Same origin in production: the API serves this build at /app/. The Vite dev server is the
+// only case that needs a second origin.
+export const API_BASE: string = (() => {
+  const explicit = (window as unknown as { JAILCOIN_API?: string }).JAILCOIN_API;
+  if (explicit) return explicit.replace(/\/+$/, "");
+  return location.port === "5173" ? "http://localhost:3000" : "";
+})();
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code = "") {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function isSession(value: unknown): value is Session {
+  const v = value as Session | null;
+  return !!v && typeof v.token === "string" && typeof v.wallet === "string" && typeof v.role === "string";
+}
+
+export function readSession(): Session | null {
+  try {
+    const raw = sessionStorage.getItem(TOKEN_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isSession(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSession(session: Session): void {
+  sessionStorage.setItem(TOKEN_KEY, JSON.stringify(session));
+}
+
+export function clearSession(): void {
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST";
+  body?: unknown;
+  auth?: boolean;
+}
+
+export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = readSession()?.token;
+  if (token && opts.auth !== false) headers.authorization = `Bearer ${token}`;
+  if (opts.body !== undefined) headers["content-type"] = "application/json";
+
+  let res: Response;
+  try {
+    res = await fetch(API_BASE + path, {
+      method: opts.method ?? "GET",
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+  } catch {
+    throw new ApiError("The API did not answer. Check your connection, then try again.", 0, "offline");
+  }
+
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok) {
+    const shape = body as { error?: { message?: string; code?: string } } | null;
+    const message = shape?.error?.message || `Request failed (HTTP ${res.status}).`;
+    throw new ApiError(message, res.status, shape?.error?.code ?? "");
+  }
+  return body as T;
+}
+
+// A message for a failed call, in plain words. Keys: 0 (offline), 401, 403, 500s.
+export function explain(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return error instanceof Error ? error.message : "Something went wrong.";
+  }
+  if (error.status === 0) return error.message;
+  if (error.status === 401) return "Not signed in, or the session expired.";
+  if (error.status === 403) return "This wallet is not an admin. Add it to ADMIN_WALLETS on the server.";
+  if (/SQLITE_|readonly|unable to open database/i.test(error.message)) {
+    return "The server cannot write its database. Give the service a disk: Starter plan, disk at /app/data, LEDGER_DB=/app/data/ledger.db.";
+  }
+  if (error.status === 429) return "Slow down. The API is rate limiting this wallet.";
+  return `${error.message} (HTTP ${error.status})`;
+}
+
+interface EthereumProvider {
+  request(args: { method: string; params?: unknown[] }): Promise<unknown>;
+}
+
+export function wallet(): EthereumProvider | null {
+  const eth = (window as unknown as { ethereum?: EthereumProvider }).ethereum;
+  return eth && typeof eth.request === "function" ? eth : null;
+}
+
+// MetaMask says "Unauthorized to perform action" (4100) when a site signs before it asks for
+// accounts. The flow always calls eth_requestAccounts first, but the message still helps.
+export function explainWalletError(error: unknown): string {
+  const err = error as { code?: number; message?: string; reason?: string } | null;
+  const code = err?.code;
+  const text = String(err?.message || err?.reason || "").toLowerCase();
+  if (code === 4001 || text.includes("denied") || text.includes("rejected")) {
+    return "You rejected the request in your wallet. Press Sign with wallet again if that was a mistake.";
+  }
+  if (code === 4100 || text.includes("authorized") || text.includes("permission")) {
+    return "The wallet refused account access. Press Sign with wallet again and approve the request.";
+  }
+  if (text.includes("rpc") || text.includes("network") || text.includes("chain") || text.includes("fetch")) {
+    return "The wallet cannot reach its own network. Switch the wallet to Ethereum Mainnet, then try again.";
+  }
+  if (code === -32603 || text.includes("internal") || text.includes("ledger") || text.includes("device")) {
+    return "The wallet could not sign. Unlock the wallet or the hardware device, then try again.";
+  }
+  return "The wallet did not sign. Open the wallet, check that it shows this address, then try again.";
+}

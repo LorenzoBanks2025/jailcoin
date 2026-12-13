@@ -9,6 +9,8 @@ on chain, [docs/API.md](docs/API.md) for the HTTP service, and [docs/GAPS.md](do
 is still open. [docs/CONFORMANCE.md](docs/CONFORMANCE.md) checks the code against the v1.0.0 design
 document, section by section.
 
+Version **0.1.0-alpha**. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Quick start
 
 ```bash
@@ -61,7 +63,11 @@ server returns a 12-hour session. No password, no seed phrase, no key in the bro
 | `node engine/reconcile.mjs` | compare the ledger with `totalSupply()` on chain |
 | `node engine/daily.mjs [--dry-run] [--no-send]` | the whole cycle, with a lock |
 | `node engine/test.mjs` | 84 tests of the mint rules, the bridge maths and the daily guards, no network |
+| `node ops/keys.mjs plan` | which testnet keys and settings to create, and where to put them |
+| `node ops/keys.mjs check` | derives the addresses from the keys in the environment, never prints a key |
 | `node ops/preflight.mjs --chain amoy` | chain id, deployer address, gas and contract code before a deploy |
+| `bash ops/deploy-testnet.sh` | check the two testnets and print the deploy commands |
+| `bash ops/deploy-testnet.sh --send` | preflight, compile, then deploy Amoy and Base Sepolia |
 | `node ops/test-preflight.mjs` | 27 preflight tests against a mock RPC |
 | `bash api/smoke.sh` | 102 tests of the API, against a copy of the ledger |
 | `node api/cli.mjs <cmd>` | keys, treasury, caps, pause, audit |

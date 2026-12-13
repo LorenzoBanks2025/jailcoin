@@ -15,8 +15,16 @@ Polygon first.
 | minter | sends one mint per block | server env, testnet only |
 | treasury | pays awards and proposals | server env, testnet only |
 
-Never commit a key. Copy `.env.example` to `.env`, fill the testnet values, and keep the file out of
-git. On mainnet these become a Safe (see [MULTISIG.md](MULTISIG.md)).
+Never commit a key.
+
+```bash
+node ops/keys.mjs plan     # what to create, and where each name goes
+node ops/keys.mjs check    # are the secrets there, and which addresses do they own
+```
+
+One key per job, each with testnet gas only. Put them in Freebuff → Settings → Project settings →
+Secrets. Never in a file, never in a message. On mainnet these become a Safe (see
+[MULTISIG.md](MULTISIG.md)).
 
 ## 1. Preflight
 

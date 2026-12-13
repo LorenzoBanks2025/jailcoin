@@ -1,0 +1,89 @@
+# Manual testnet deploy. Nothing runs on a push: a human starts it from the Actions tab.
+# Secrets live in this repository's settings and are never printed.
+name: deploy-testnet
+
+on:
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: Which testnet to deploy
+        type: choice
+        required: true
+        default: both
+        options: [both, amoy, baseSepolia]
+      confirm:
+        description: Type deploy to confirm
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm == 'deploy' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: install
+        run: |
+          npm ci
+          npm ci --prefix contracts
+
+      - name: keys are present
+        env:
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          RPC_URL_AMOY: ${{ secrets.RPC_URL_AMOY }}
+          RPC_URL_BASE_SEPOLIA: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
+        run: node ops/keys.mjs check
+
+      - name: compile
+        run: node contracts/compile.mjs
+
+      - name: preflight amoy
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'amoy' }}
+        env:
+          RPC_URL_AMOY: ${{ secrets.RPC_URL_AMOY }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+        run: node ops/preflight.mjs --chain amoy
+
+      - name: preflight base sepolia
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'baseSepolia' }}
+        env:
+          RPC_URL_BASE_SEPOLIA: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+        run: node ops/preflight.mjs --chain baseSepolia
+
+      - name: deploy amoy
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'amoy' }}
+        env:
+          RPC_URL: ${{ secrets.RPC_URL_AMOY }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          MINTER_ADDRESS: ${{ secrets.MINTER_ADDRESS }}
+          PAUSER_ADDRESS: ${{ secrets.PAUSER_ADDRESS }}
+          ADMIN_ADDRESS: ${{ secrets.ADMIN_ADDRESS }}
+          DAILY_MINT_CAP: ${{ vars.DAILY_MINT_CAP }}
+        run: |
+          node contracts/deploy.mjs --chain amoy | tee amoy-deploy.log
+          echo "### Amoy" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(contract|explorer|deploy tx)" amoy-deploy.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: deploy base sepolia
+        if: ${{ inputs.chain == 'both' || inputs.chain == 'baseSepolia' }}
+        env:
+          RPC_URL: ${{ secrets.RPC_URL_BASE_SEPOLIA }}
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          MINTER_ADDRESS: ${{ secrets.MINTER_ADDRESS }}
+          PAUSER_ADDRESS: ${{ secrets.PAUSER_ADDRESS }}
+          ADMIN_ADDRESS: ${{ secrets.ADMIN_ADDRESS }}
+          DAILY_MINT_CAP: ${{ vars.DAILY_MINT_CAP }}
+        run: |
+          node contracts/deploy.mjs --chain baseSepolia | tee base-deploy.log
+          echo "### Base Sepolia" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^(contract|explorer|deploy tx)" base-deploy.log >> "$GITHUB_STEP_SUMMARY"

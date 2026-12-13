@@ -271,6 +271,7 @@ export interface Job {
   ended_at: string | null;
   exit_code: number | null;
   progress: number | null;
+  detail?: string | null;
   line_count: number;
   summary: string | null;
   can_cancel: boolean;

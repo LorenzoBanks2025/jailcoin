@@ -558,7 +558,7 @@
                 <span class="pill" class:ok={activeJob.state === "done"} class:warn={activeJob.state === "failed" || activeJob.state === "cancelled"}>
                   {activeJob.state}
                 </span>
-                <span class="meta">{activeJob.summary ?? "running"}</span>
+                <span class="meta">{activeJob.detail ?? activeJob.summary ?? "running"}</span>
               </div>
               {#if activeJob.can_cancel}
                 <button class="act ghost" onclick={() => cancelJob()}>Stop</button>

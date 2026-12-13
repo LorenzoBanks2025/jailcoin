@@ -24,7 +24,28 @@ const DEPLOY_TIMEOUT_MS = 10 * 60 * 1000;
 // The daily cycle prints one "=== name ===" line per step. These are the steps it can reach,
 // with the percentage to show while that step runs. A step that is skipped still prints its
 // header, so the bar keeps moving on a dry run.
-const STEP_PROGRESS = { crawl: 12, ingest: 32, anchor: 52, batch: 72, confirm: 84, bridge: 90, safe: 95 };
+// The crawl gets the widest band (2 to 60) because it is the long one: seven minutes of pages.
+const STEP_PROGRESS = { crawl: 2, ingest: 60, anchor: 70, batch: 82, confirm: 90, bridge: 94, safe: 97 };
+const CRAWL_FROM = 2;
+const CRAWL_TO = 60;
+
+// The crawler prints one line per page:
+//   page 12 start=360 rows=30 unique=360 / 8327
+// That line is the only progress a seven-minute crawl can give, so the bar follows it.
+// Returns null for every other line.
+export function progressFromLine(line) {
+  const m = String(line).match(/^page\s+(\d+)\s+start=(\d+)\s+rows=\d+\s+unique=(\d+)(?:\s*\/\s*(\d+))?/);
+  if (!m) return null;
+  const page = Number(m[1]);
+  const unique = Number(m[3]);
+  const total = m[4] ? Number(m[4]) : null;
+  if (!total || total <= 0) return null;
+  const frac = Math.min(1, unique / total);
+  return {
+    progress: Math.round(CRAWL_FROM + frac * (CRAWL_TO - CRAWL_FROM)),
+    detail: `page ${page + 1} of ~${Math.ceil(total / 30)} · ${unique} of ${total} people`,
+  };
+}
 
 const env = (k) => String(process.env[k] || "").trim();
 const iso = () => new Date().toISOString();
@@ -166,6 +187,7 @@ export function createJobRunner({ cwd = process.cwd(), dbPath = null, audit = ()
     ended_at: job.ended_at,
     exit_code: job.exit_code,
     progress: job.progress,
+    detail: job.detail ?? null,
     line_count: job.line_count,
     summary: job.summary,
     can_cancel: job.state === "running",
@@ -218,6 +240,13 @@ export function createJobRunner({ cwd = process.cwd(), dbPath = null, audit = ()
           const m = line.match(/^===?\s*([a-zA-Z]+)/);
           if (m && STEP_PROGRESS[m[1].toLowerCase()] !== undefined) {
             job.progress = Math.max(job.progress || 0, STEP_PROGRESS[m[1].toLowerCase()]);
+            job.detail = null;
+          }
+          // A page line moves the bar inside the crawl band and names the page.
+          const page = progressFromLine(line);
+          if (page) {
+            job.progress = Math.max(job.progress || 0, page.progress);
+            job.detail = page.detail;
           }
         }
       };
@@ -392,6 +421,7 @@ export function createJobRunner({ cwd = process.cwd(), dbPath = null, audit = ()
       ended_at: null,
       exit_code: null,
       progress: spec.kind === "deploy" ? 10 : 2,
+      detail: null,
       line_count: 0,
       lines: [],
       summary: null,

@@ -31,9 +31,15 @@ services:
       # One key gives every chain a node. Set the value in the dashboard, never here.
       - key: TATUM_API_KEY
         sync: false
-      # Wallets that may sign in to /app/admin.html.
+      # Wallets that may sign in to /app/admin.
       - key: ADMIN_WALLETS
         sync: false
+      # The admin page starts a deploy by calling the GitHub workflow that holds the guards.
+      # The token needs actions: write on this repo. Leave both unset to keep deploys off.
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_REPO
+        value: LorenzoBanks2025/jailcoin
       # Leave empty to accept every IP. Set it once you know the game server's IPs.
       - key: ALLOW_IPS
         sync: false

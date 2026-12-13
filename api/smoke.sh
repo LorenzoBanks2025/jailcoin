@@ -25,7 +25,8 @@ OP=$(node api/cli.mjs create-key --name "smoke-op-$SUFFIX" --role operator | gre
 READER=$(node api/cli.mjs create-key --name "smoke-reader-$SUFFIX" --role reader | grep -o 'jc_[a-z0-9]*_[A-Za-z0-9_-]*' | head -1)
 if [ -z "$ADMIN" ] || [ -z "$OP" ]; then echo "could not create keys"; exit 1; fi
 
-node api/server.mjs >/tmp/api-server.log 2>&1 &
+# GITHUB_TOKEN is cleared so the deploy tests are deterministic: no job may be dispatched here.
+GITHUB_TOKEN= node api/server.mjs >/tmp/api-server.log 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null' EXIT
 for i in $(seq 1 30); do curl -sf "http://127.0.0.1:$PORT/health" >/dev/null && break; sleep 0.2; done
@@ -184,6 +185,20 @@ t "admin reconciliation"  200 GET /v1/admin/reconciliation "${S[@]}"
 t "admin issuance"        200 GET /v1/admin/issuance "${S[@]}"
 t "admin issuance batches" 200 GET /v1/admin/issuance/batches "${S[@]}"
 t "admin treasury"        200 GET /v1/admin/treasury "${S[@]}"
+t "admin networks"        200 GET /v1/admin/networks "${S[@]}"
+t "networks need a key"   401 GET /v1/admin/networks
+t "admin jobs list"       200 GET /v1/admin/jobs "${S[@]}"
+eq "the job list offers five tasks" \
+  "$(curl -s "http://127.0.0.1:$PORT/v1/admin/jobs" "${S[@]}" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["tasks"]))')" "5"
+eq "six networks are reported" \
+  "$(curl -s "http://127.0.0.1:$PORT/v1/admin/networks" "${S[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["summary"]["total"])')" "6"
+t "unknown job task"      400 POST /v1/admin/jobs "${S[@]}" "${J[@]}" -d '{"task":"nope"}'
+t "deploy needs a github token" 409 POST /v1/admin/jobs "${S[@]}" "${J[@]}" \
+  -d '{"task":"deploy-testnet","confirm":"deploy"}'
+t "mainnet deploy needs a token too" 409 POST /v1/admin/jobs "${S[@]}" "${J[@]}" \
+  -d '{"task":"deploy-mainnet","confirm":"deploy-mainnet"}'
+t "unknown job id"        404 GET /v1/admin/jobs/job_nope "${S[@]}"
+t "cancel unknown job"    404 POST /v1/admin/jobs/job_nope/cancel "${S[@]}" "${J[@]}" -d '{}'
 t "proposal"              201 POST /v1/admin/treasury/proposals "${S[@]}" "${J[@]}" \
   -d '{"wallet":"'"$WALLET"'","chain":"polygon","amount":1,"reason":"smoke proposal"}'
 t "proposal shows as a treasury transaction" 200 GET /v1/admin/treasury/transactions "${S[@]}"

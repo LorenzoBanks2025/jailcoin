@@ -765,6 +765,287 @@ textarea {
   }
 }
 
+/* --- motion ----------------------------------------------------------------
+   One entrance animation, one spinner, one progress bar, one log shell. Every
+   animation is switched off under prefers-reduced-motion at the bottom. */
+
+@keyframes jc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes jc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jc-stripes {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 32px 0;
+  }
+}
+
+@keyframes jc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.reveal {
+  animation: jc-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--delay, 0s);
+}
+
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  border: 2px solid rgba(242, 179, 68, 0.25);
+  border-top-color: var(--amber);
+  animation: jc-spin 0.8s linear infinite;
+  vertical-align: -0.12em;
+}
+
+.progress {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: #0c1013;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.progress .bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--amber), #ffd68a);
+  transition: width 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.progress.working .bar {
+  background-image: linear-gradient(90deg, var(--amber) 0 12px, rgba(255, 255, 255, 0.18) 12px 24px);
+  background-size: 32px 100%;
+  animation: jc-stripes 0.9s linear infinite;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  background: var(--faint);
+}
+
+.dot.ok {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(87, 217, 163, 0.16);
+}
+
+.dot.bad {
+  background: var(--red);
+  box-shadow: 0 0 0 3px rgba(255, 122, 107, 0.16);
+}
+
+.dot.idle {
+  animation: jc-pulse 1.6s ease-in-out infinite;
+}
+
+.log {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  line-height: 1.62;
+  background: #070a0c;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: auto;
+  max-height: 380px;
+  padding: 0.7rem 0.85rem;
+  scrollbar-width: thin;
+}
+
+.log .line {
+  display: grid;
+  grid-template-columns: 3.2rem 5.4rem 1fr;
+  gap: 0.6rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.log .line .n {
+  color: #465159;
+  text-align: right;
+  user-select: none;
+}
+
+.log .line .t {
+  color: var(--faint);
+}
+
+.log .line.err .text {
+  color: #ffb3a8;
+}
+
+.log .line.step .text {
+  color: var(--amber);
+}
+
+.log:empty::after {
+  content: "Waiting for the first line…";
+  color: var(--faint);
+}
+
+.toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+}
+
+.toast {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 10px;
+  background: rgba(14, 19, 22, 0.96);
+  padding: 0.65rem 0.85rem;
+  font-size: 0.88rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.toast.error {
+  border-left-color: var(--red);
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.34rem 0.8rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s;
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--amber);
+  color: var(--amber-ink);
+}
+
+.net {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.net-row {
+  display: grid;
+  grid-template-columns: 1.15fr 0.7fr 0.9fr 0.6fr;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.014);
+  font-size: 0.86rem;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.net-row:hover {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.net-row .who {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.net-row .who b {
+  font-weight: 600;
+}
+
+.net-row .meta {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  color: var(--faint);
+}
+
+.net-row .err {
+  grid-column: 1 / -1;
+  color: var(--red);
+  font-size: 0.76rem;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .net-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A table never squeezes itself into unreadable columns on a phone: it scrolls
+   inside its card instead. The same holds for long hashes in a cell. */
+@media (max-width: 720px) {
+  .table-wrap table {
+    min-width: 560px;
+  }
+
+  .section-head .eyebrow {
+    width: 100%;
+  }
+
+  .section-head h2 {
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (max-width: 620px) {
   .nav a.nav-hide {
     display: none;

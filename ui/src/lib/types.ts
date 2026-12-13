@@ -233,3 +233,73 @@ export interface LoginResponse {
   role: Role;
   expires_at: string;
 }
+
+// --- devnet and mainnet readout (GET /v1/admin/networks) ---------------------
+
+export interface NetworkRow {
+  env: "testnet" | "mainnet";
+  chain: string;
+  label: string;
+  chain_id: number | null;
+  rpc_host: string | null;
+  source: "env" | "tatum" | "alias" | "none";
+  ok: boolean;
+  block: number | null;
+  latency_ms: number | null;
+  token: { address: string | null; deployed: boolean | null };
+  error: string | null;
+}
+
+export interface NetworksResponse {
+  checked_at: string;
+  tatum: boolean;
+  networks: NetworkRow[];
+  summary: { ok: number; total: number };
+}
+
+// --- long jobs (GET|POST /v1/admin/jobs) -------------------------------------
+
+export type JobState = "running" | "done" | "failed" | "cancelled";
+
+export interface Job {
+  id: string;
+  task: string;
+  label: string;
+  kind: "local" | "deploy";
+  state: JobState;
+  started_at: string;
+  ended_at: string | null;
+  exit_code: number | null;
+  progress: number | null;
+  line_count: number;
+  summary: string | null;
+  can_cancel: boolean;
+}
+
+export interface JobTask {
+  task: string;
+  label: string;
+  kind: "local" | "deploy";
+  confirm: string | null;
+}
+
+export interface JobList {
+  jobs: Job[];
+  running: number;
+  tasks: JobTask[];
+  deploy: { enabled: boolean };
+}
+
+export interface JobLine {
+  n: number;
+  at: string;
+  text: string;
+  stream?: "out" | "err";
+}
+
+export interface JobDetail {
+  job: Job;
+  lines: JobLine[];
+  next: number;
+  done: boolean;
+}

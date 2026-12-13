@@ -113,6 +113,62 @@ numbers.
 `POST /admin/issuance/reconcile` returns 502 when the reconciler exits non-zero. With no RPC set it
 exits 2 and reports every chain `unchecked` — that is not a pass.
 
+## Admin: networks and long jobs
+
+Read-only status of all six networks. Nothing secret comes back: a node is shown by host, never by
+full URL, and the Tatum key is never included. A network with no node answers `ok:false` with the
+reason, which is normal on a machine without `TATUM_API_KEY`.
+
+```bash
+curl localhost:3000/api/v1/admin/networks -H "authorization: Bearer sess_…"
+```
+
+```json
+{ "checked_at": "2026-12-13T22:50:00.000Z", "tatum": true,
+  "networks": [
+    { "env": "testnet", "chain": "amoy", "label": "Polygon Amoy", "chain_id": 80002,
+      "rpc_host": "polygon-amoy.gateway.tatum.io", "source": "tatum", "ok": true,
+      "block": 55373656, "latency_ms": 412,
+      "token": { "address": "0x…", "deployed": true }, "error": null } ],
+  "summary": { "ok": 6, "total": 6 } }
+```
+
+A crawl takes minutes and a deploy longer, so those actions are **jobs**: start one, then read its
+log by line number. The log lives in memory (last 2000 lines) and is lost on restart.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/jobs` | the last 20 jobs, plus the task list and whether deploys are enabled |
+| POST | `/admin/jobs` | start a job: `{"task":"scrape"}` |
+| GET | `/admin/jobs/:id?since=<n>` | job state and the lines numbered above `n` |
+| POST | `/admin/jobs/:id/cancel` | SIGTERM the child, or stop watching a deploy |
+
+| Task | Runs | Notes |
+|---|---|---|
+| `scrape` | `node engine/daily.mjs --no-send` | a real crawl, then ingest, anchor and a dry batch |
+| `block` | `engine/run.mjs` then `engine/anchor.mjs` | uses the newest snapshot under `scraper/data/snapshots`; 409 `no_snapshot` if there is none |
+| `reconcile` | `node engine/reconcile.mjs --dry-run` | ledger only, no keys and no network |
+| `deploy-testnet` | the `deploy-testnet` GitHub workflow | needs `GITHUB_TOKEN` with `actions: write` |
+| `deploy-mainnet` | the `deploy-mainnet` GitHub workflow | needs `confirm: "deploy-mainnet"` and the `mainnet` reviewer |
+
+```bash
+curl -X POST localhost:3000/api/v1/admin/jobs \
+  -H "authorization: Bearer sess_…" -H "content-type: application/json" \
+  -d '{"task":"reconcile"}'
+# -> 202 { "job": { "id":"job_…", "task":"reconcile", "state":"running", "progress":2, … } }
+
+curl "localhost:3000/api/v1/admin/jobs/job_…?since=0" -H "authorization: Bearer sess_…"
+# -> { "job": {…, "state":"done", "exit_code":0, "progress":100},
+#      "lines": [ {"n":1,"at":"…","text":"$ node engine/reconcile.mjs --dry-run"} ],
+#      "next": 9, "done": true }
+```
+
+Rules the runner keeps: one local job at a time and one deploy at a time (409 `job_running` says
+which one), children are killed on cancel and on server shutdown, and every start, end, failure and
+cancel writes an `audit` row. A deploy is refused with 409 `deploy_disabled` when `GITHUB_TOKEN` is
+missing, and 400 `confirm_required` when the word does not match. This API never holds a deploy key:
+the workflow does, and the workflow can wait for a human.
+
 ## Awarding coins
 
 ```bash

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fade } from "svelte/transition";
   import Public from "./routes/Public.svelte";
   import Admin from "./routes/Admin.svelte";
 
@@ -7,8 +8,16 @@
   const isAdmin = /\/admin(\.html)?$/.test(path);
 </script>
 
-{#if isAdmin}
-  <Admin />
-{:else}
-  <Public />
-{/if}
+<div class="page" in:fade={{ duration: 220 }}>
+  {#if isAdmin}
+    <Admin />
+  {:else}
+    <Public />
+  {/if}
+</div>
+
+<style>
+  .page {
+    min-height: 100vh;
+  }
+</style>

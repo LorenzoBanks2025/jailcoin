@@ -28,6 +28,39 @@ DONE=$(cat "$MARK" 2>/dev/null || true)
 
 say() { echo "[guard] $*"; }
 
+# Two more files matter as much as the ledger: a ledger without its pepper cannot match a person
+# again, and a vault without its file strands every wallet it made.
+DB_DIR=$(dirname "$DB")
+PROTECTED="pepper.txt wallets.vault.json"
+
+protect() {
+  mkdir -p "$BACKUPS" || return 0
+  for f in $PROTECTED; do
+    [ -f "$DB_DIR/$f" ] || continue
+    if cp "$DB_DIR/$f" "$BACKUPS/$f-$STAMP"; then
+      say "copied $f to $BACKUPS/$f-$STAMP"
+      ls -1t "$BACKUPS/$f"-* 2>/dev/null | tail -n "+$((KEEP + 1))" | while read -r old; do
+        rm -f "$old"
+        say "removed old copy $old"
+      done
+    else
+      say "could not copy $f"
+    fi
+  done
+}
+
+restore_protected() {
+  for f in $PROTECTED; do
+    [ -f "$DB_DIR/$f" ] && continue
+    newest=$(ls -1t "$BACKUPS/$f"-* 2>/dev/null | head -1)
+    [ -n "${newest:-}" ] || continue
+    if cp "$newest" "$DB_DIR/$f"; then
+      chmod 600 "$DB_DIR/$f" 2>/dev/null || true
+      say "restored $f from $newest"
+    fi
+  done
+}
+
 # --wal holds writes that are not in the main file yet, so a copy is only a real copy with it.
 copy_db() {
   from=$1
@@ -61,12 +94,19 @@ if [ -f "$DB" ]; then
     else
       say "could not copy the ledger to $BACKUPS; continuing without a copy"
     fi
+    protect
   fi
   exit 0
 fi
 
 # No ledger at this path. Put the newest copy back if this was a restore-based start.
 NEWEST=$(ls -1t "$BACKUPS"/ledger-*.db 2>/dev/null | head -1)
+
+# The pepper and the vault go back first and on their own: a ledger restore that fails must not
+# leave the other two missing.
+if [ "$RESTORE" = "1" ]; then
+  restore_protected
+fi
 if [ "$RESTORE" = "1" ] && [ -n "${NEWEST:-}" ]; then
   if mkdir -p "$(dirname "$DB")" && copy_db "$NEWEST" "$DB"; then
     say "ledger was missing: restored $NEWEST to $DB"

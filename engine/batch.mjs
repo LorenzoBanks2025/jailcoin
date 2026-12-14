@@ -21,9 +21,10 @@
 // authority and a memo or a small program for the anchor. This file writes one 'skipped' row per
 // Solana batch with the amount and the reason, and it does not pretend to have sent anything.
 //
-// Keys come from the environment and nowhere else. A key is never printed, logged or stored, only
-// the address it derives. Missing keys do not throw in a dry run: the batch is marked 'skipped'
-// with the name of the missing variable.
+// A key comes from the environment, or from the wallet vault that the admin panel fills (see
+// engine/wallets.mjs). The environment wins, so a key you set by hand still works. A key is never
+// printed, logged or stored, only the address it derives. Missing keys do not throw in a dry run:
+// the batch is marked 'skipped' with the name of the missing variable.
 //
 // One row per (label, chain, kind, destination) is unique in the `batch` table, so a re-run of a
 // block can find what it already built and skip what it already sent.
@@ -36,6 +37,7 @@
 import path from "node:path";
 import { openLedger, cfg } from "./db.mjs";
 import { rpcUrl, httpOptions } from "./rpc.mjs";
+import { ROLES as VAULT_ROLES, keyFor } from "./wallets.mjs";
 
 const args = process.argv.slice(2);
 const arg = (n, d) => {
@@ -393,9 +395,14 @@ function upsertBatch({ chain, kind, destination, amount, to, data, status, error
 async function sendEvm({ chain, data, to, keyName }) {
   const e = EVM[chain];
   const rpc = env(e.rpc) || rpcUrl(chain);
-  const priv = env(keyName);
+  let priv = env(keyName);
+  if (!priv) {
+    // Second place to look: the vault the panel generated. A locked or missing vault returns null.
+    const role = VAULT_ROLES.find((r) => r.env === keyName)?.role;
+    if (role) priv = await keyFor(role);
+  }
   if (!rpc) return { ok: false, error: `no node for ${chain}: set ${e.rpc} or TATUM_API_KEY` };
-  if (!priv) return { ok: false, error: `${keyName} is not set` };
+  if (!priv) return { ok: false, error: `${keyName} is not set, and the wallet vault has no key for it` };
   try {
     const { createWalletClient, http, defineChain, privateKeyToAccount } = await getViem();
     const account = privateKeyToAccount(priv.startsWith("0x") ? priv : `0x${priv}`);

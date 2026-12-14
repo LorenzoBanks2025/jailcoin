@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node engine/test.mjs && node engine/test-rpc.mjs && node engine/test-bridge.mjs && node ops/test-safe.mjs && node ops/test-preflight.mjs && node ops/test-ledger-guard.mjs",
+    "test": "node engine/test.mjs && node engine/test-rpc.mjs && node engine/test-bridge.mjs && node ops/test-safe.mjs && node ops/test-preflight.mjs && node ops/test-ledger-guard.mjs && node engine/test-wallets.mjs && node ops/test-wallet-tx.mjs",
     "smoke": "bash api/smoke.sh",
     "api": "node api/server.mjs",
     "ui:dev": "npm run dev --prefix ui",
@@ -18,6 +18,9 @@
     "keys": "node ops/keys.mjs plan"
   },
   "dependencies": {
+    "@solana/web3.js": "^1.99.0",
+    "@tatumio/evm-wallet-provider": "^1.0.12",
+    "@tatumio/tatum": "^4.2.60",
     "viem": "^2.58.13"
   }
 }

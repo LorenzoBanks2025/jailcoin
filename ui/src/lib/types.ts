@@ -304,3 +304,87 @@ export interface JobDetail {
   next: number;
   done: boolean;
 }
+
+// --- wallets (GET|POST /v1/admin/wallets) ------------------------------------
+
+export interface WalletRow {
+  role: string;
+  chain: string;
+  index: number;
+  label?: string;
+  address: string | null;
+  path?: string | null;
+}
+
+export interface WalletVault {
+  path: string;
+  exists: boolean;
+  locked: boolean;
+  passphrase_set: boolean;
+  created_at?: string | null;
+}
+
+export interface WalletsResponse {
+  vault: WalletVault;
+  wallets: WalletRow[];
+  missing: string[];
+}
+
+export interface WalletExport {
+  name: string;
+  data: string;
+}
+
+// One side of a balance: the gas token, or the JAIL token on the same chain.
+export interface WalletBalanceSide {
+  symbol: string;
+  amount: string;
+  raw?: string;
+  address?: string | null;
+}
+
+export interface WalletBalance {
+  role: string;
+  chain: string;
+  address: string;
+  native: WalletBalanceSide;
+  token?: WalletBalanceSide | null;
+  // "ok", "no_rpc", or the reason the read failed. Never a made-up number.
+  state: string;
+}
+
+export interface BalancesResponse {
+  balances: WalletBalance[];
+  note?: string;
+}
+
+export interface SendResponse {
+  ok: boolean;
+  tx: string;
+  chain: string;
+  from: string;
+  to: string;
+  amount: string;
+  explorer?: string | null;
+}
+
+export interface FaucetChain {
+  chain: string;
+  label: string;
+  manual_url: string;
+}
+
+export interface FaucetStatus {
+  enabled: boolean;
+  provider?: string | null;
+  chains: FaucetChain[];
+}
+
+export interface FaucetResponse {
+  ok: boolean;
+  chain: string;
+  address?: string;
+  url?: string | null;
+  amount?: string | null;
+  note?: string;
+}

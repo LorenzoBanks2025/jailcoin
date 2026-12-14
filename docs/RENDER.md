@@ -102,6 +102,70 @@ Two variables control it:
 The copies sit on the same disk, so they survive a deploy but not the loss of the disk. For that,
 keep a copy outside Render with `ops/backup.sh`.
 
+## 3.3 The wallet vault
+
+The control room (`/app/admin`, section **Wallets**) can create every wallet this project needs:
+deployer, two minters, two treasuries and the Solana deployer. They come from one 24-word mnemonic
+that the Tatum SDK makes (`@tatumio/evm-wallet-provider`), with one fixed derivation index per role,
+so the same words always rebuild the same addresses.
+
+Only the mnemonic is encrypted (scrypt and AES-256-GCM). The addresses stay readable, so the panel
+lists them while the vault is locked. Nothing in the API returns a private key or the mnemonic.
+
+| Setting | Meaning |
+|---|---|
+| `WALLET_PASSPHRASE` | 12 characters or more. The only thing that opens the vault. Set it in the dashboard, keep a copy somewhere else |
+| `WALLET_VAULT` | defaults to `wallets.vault.json` beside the ledger, on the disk |
+| `WALLET_MAINNET_SEND` | `0`. `1` allows mainnet sends; the treasury role is still refused |
+| `WALLET_SEND_CAP` | whole coins per send from the panel, default 1000 |
+| `FAUCET_API_KEY` | Chainstack key for the test-gas buttons. Unset shows manual faucet links |
+
+The vault file is on the data disk, so a deploy never replaces it. The ledger guard copies it, with
+`pepper.txt`, on every start, and puts the newest copy back if the file is missing. `/app/data/backups`
+therefore holds `wallets.vault.json-<time>` files too.
+
+**Solana reads use a public node.** The free Tatum plan answers Solana account calls (`getBalance`,
+`getTokenAccountsByOwner`) with "paid plans only". So `engine/rpc.mjs` asks the public node first for
+Solana (`api.devnet.solana.com`, `api.mainnet-beta.solana.com`) and reads through `@solana/web3.js`,
+which is a normal dependency of the API. EVM chains still use Tatum. For volume, set
+`RPC_URL_SOLANA_DEVNET` or `RPC_URL_SOLANA` to your own node: your URL always wins.
+
+**Balances and sends.** The card reads each wallet's gas balance and its JAIL balance from the chains
+(`WALLET` column pair, refresh button). "Send from" moves gas or JAIL out of one wallet: it signs on
+the server with a vault key and returns the transaction link. Every send writes an audit row, and a
+send over `WALLET_SEND_CAP` whole coins is refused.
+
+**Test gas.** With `FAUCET_API_KEY` set (Chainstack), the card can drip test gas to a wallet on Amoy,
+Base Sepolia or Solana devnet in one press. Without the key, the same buttons open the manual
+faucets: https://faucet.polygon.technology, https://www.alchemy.com/faucets/base-sepolia,
+https://faucet.solana.com. Faucets rate limit; the API allows one drip per chain per minute.
+
+### What "safe on mainnet" means here
+
+A key on a server is a key the host can read. That cannot be fixed with code, and this panel does not
+pretend otherwise. What the code does:
+
+- **testnet is the default.** Balances and sends read the testnet RPCs unless you ask for
+  `net=mainnet`, and a mainnet send is refused with `mainnet_disabled` unless
+  `WALLET_MAINNET_SEND=1`.
+- **the treasury role never signs on mainnet.** `treasury-polygon` and `treasury-base` are refused
+  with `mainnet_treasury`: on mainnet the coins sit in the Safe, so the vault must not hold a key
+  that can move them. Use the vault for the minters and the deployer, and the Safe for the treasury.
+- **a cap per send** (`WALLET_SEND_CAP`, default 1000 whole coins) and an audit row per attempt.
+- **the file is encrypted and never served.** The API returns addresses only; the export route
+  hands back the encrypted file, which is useless without the passphrase.
+
+For real money the answer is the Safe in [MULTISIG.md](MULTISIG.md), not a better password.
+
+**Losing the file loses the wallets.** That is not a warning about Render: it is how a self-held key
+works. Press **Download encrypted vault** in the panel and keep the file. Keep the passphrase apart
+from it, or the file is either useless or a loaded gun.
+
+The batcher reads a key from the vault when the matching environment variable is empty. `MINTER_KEY_*`
+in the environment still wins, so a key you set by hand keeps working. A key made on a server is a key
+the host can read: the panel makes this convenient, but a funded treasury key belongs in a Safe on
+mainnet, and the docs say so in [MULTISIG.md](MULTISIG.md).
+
 ## 4. The first day
 
 The disk starts empty. `openLedger` creates the schema, so the API answers at once, but the

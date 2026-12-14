@@ -199,6 +199,21 @@ t "mainnet deploy needs a token too" 409 POST /v1/admin/jobs "${S[@]}" "${J[@]}"
   -d '{"task":"deploy-mainnet","confirm":"deploy-mainnet"}'
 t "unknown job id"        404 GET /v1/admin/jobs/job_nope "${S[@]}"
 t "cancel unknown job"    404 POST /v1/admin/jobs/job_nope/cancel "${S[@]}" "${J[@]}" -d '{}'
+# --- the wallet vault. This run has no WALLET_PASSPHRASE, so generation must refuse. ---
+t "wallet list"           200 GET /v1/admin/wallets "${S[@]}"
+eq "six wallet roles are still missing" \
+  "$(curl -s "http://127.0.0.1:$PORT/v1/admin/wallets" "${S[@]}" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["missing"]))')" "6"
+eq "the wallet list holds no key" \
+  "$(curl -s "http://127.0.0.1:$PORT/v1/admin/wallets" "${S[@]}" | grep -c 'privateKey\|mnemonic\|\\"secret\\"')" "0"
+t "generate needs the confirm word" 400 POST /v1/admin/wallets/generate "${S[@]}" "${J[@]}" -d '{"confirm":"no"}'
+t "generate needs a passphrase" 409 POST /v1/admin/wallets/generate "${S[@]}" "${J[@]}" -d '{"confirm":"generate"}'
+t "export needs a vault"  409 GET /v1/admin/wallets/export "${S[@]}"
+t "wallet balances"       200 GET /v1/admin/wallets/balances "${S[@]}"
+t "faucet status"         200 GET /v1/admin/wallets/faucet "${S[@]}"
+t "send needs the confirm word" 400 POST /v1/admin/wallets/send "${S[@]}" "${J[@]}" \
+  -d '{"from":"deployer","chain":"amoy","to":"0x1111111111111111111111111111111111111111","amount":"1"}'
+t "a reader cannot see the wallets" 403 GET /v1/admin/wallets "${R[@]}"
+
 t "proposal"              201 POST /v1/admin/treasury/proposals "${S[@]}" "${J[@]}" \
   -d '{"wallet":"'"$WALLET"'","chain":"polygon","amount":1,"reason":"smoke proposal"}'
 t "proposal shows as a treasury transaction" 200 GET /v1/admin/treasury/transactions "${S[@]}"

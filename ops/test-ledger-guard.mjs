@@ -1,7 +1,9 @@
 // The ledger guard protects the database across a deploy. These tests use a real sqlite file
 // and a temporary data directory, so every case is a real copy or a real restore.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
+const require_read = (file) => readFileSync(file, "utf8");
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -132,6 +134,30 @@ const marker = async (file) => {
   ok("a ledger off the disk is a warning", /not under the data disk/.test(r.out), r.out.trim());
   rmSync(dir, { recursive: true, force: true });
   rmSync(outside, { recursive: true, force: true });
+}
+
+// 6b. The pepper and the wallet vault are copied and restored too. A vault without its file
+//     strands every wallet, so a deploy must not lose it either.
+{
+  const dir = fresh();
+  const db = await makeDb(dir);
+  writeFileSync(path.join(dir, "pepper.txt"), "pepper-value");
+  writeFileSync(path.join(dir, "wallets.vault.json"), '{"v":1,"secret":"x"}');
+  const r = guard({ DATA_DIR: dir, LEDGER_DB: db });
+  const backups = readdirSync(path.join(dir, "backups"));
+  ok("the pepper is copied", backups.some((f) => f.startsWith("pepper.txt-")), String(backups));
+  ok("the vault is copied", backups.some((f) => f.startsWith("wallets.vault.json-")), String(backups));
+  ok("the copy is named in the log", /copied wallets.vault.json/.test(r.out), r.out.trim());
+
+  // Delete both and start again: the guard must put them back before the app opens.
+  rmSync(path.join(dir, "pepper.txt"));
+  rmSync(path.join(dir, "wallets.vault.json"));
+  rmSync(db, { force: true });
+  const again = guard({ DATA_DIR: dir, LEDGER_DB: db });
+  ok("the pepper comes back", require_read(path.join(dir, "pepper.txt")) === "pepper-value");
+  ok("the vault comes back", require_read(path.join(dir, "wallets.vault.json")) === '{"v":1,"secret":"x"}');
+  ok("the restore is named in the log", /restored wallets.vault.json/.test(again.out), again.out.trim());
+  rmSync(dir, { recursive: true, force: true });
 }
 
 // 7. The entrypoint and start.sh both run the guard. One start must make one copy, not two:

@@ -1,7 +1,19 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { api, ApiError, explain } from "../lib/api";
+  import {
+    api,
+    ApiError,
+    explain,
+    exportWallets,
+    generateWallets,
+    getFaucetStatus,
+    getWalletBalances,
+    getWallets,
+    requestFaucet,
+    sendFromWallet,
+    unlockWallets,
+  } from "../lib/api";
   import { auth } from "../lib/auth.svelte";
   import { ago, chainColor, chainName, num, short, when } from "../lib/format";
   import Login from "../lib/components/Login.svelte";
@@ -16,9 +28,15 @@
     JobLine,
     JobList,
     JobTask,
+    BalancesResponse,
+    FaucetStatus,
     NetworksResponse,
     Reconciliation,
+    SendResponse,
     Treasury,
+    WalletBalance,
+    WalletRow,
+    WalletsResponse,
   } from "../lib/types";
 
   type AdminTreasury = Treasury & {
@@ -38,6 +56,11 @@
   let jobs = $state<Job[]>([]);
   let tasks = $state<JobTask[]>([]);
   let deployEnabled = $state(false);
+  let walletBook = $state<WalletsResponse | null>(null);
+  let balances = $state<BalancesResponse | null>(null);
+  let faucet = $state<FaucetStatus | null>(null);
+  let balBusy = $state("");
+  let lastSend = $state<SendResponse | null>(null);
 
   let loading = $state(true);
   let failure = $state("");
@@ -60,6 +83,23 @@
 
   let working = $state("");
   let mainnetWord = $state("");
+  let walletWord = $state("");
+  let walletBusy = $state("");
+  // The send form. Amount is a string: it is typed, not computed, and it is sent as a string so the
+  // server can check it instead of trusting a float.
+  let sendFrom = $state("");
+  // The chain name is a family (polygon, base, solana). The network decides which one it means:
+  // testnet by default, mainnet only when the user says so and the server allows it.
+  let sendNet = $state<"testnet" | "mainnet">("testnet");
+  let sendChain = $state("polygon");
+  let sendTo = $state("");
+  let sendAmount = $state("");
+  let sendToken = $state<"native" | "jail">("native");
+  let sendWord = $state("");
+  let sendBusy = $state(false);
+  let faucetRole = $state("deployer");
+  let faucetBusy = $state("");
+  let copiedRole = $state("");
   let toasts = $state<{ id: number; text: string; kind: "ok" | "error" }[]>([]);
   let toastId = 0;
 
@@ -69,6 +109,14 @@
   const localJob = $derived(jobs.find((j) => j.state === "running" && j.kind === "local") ?? null);
   const deployJob = $derived(jobs.find((j) => j.state === "running" && j.kind === "deploy") ?? null);
   const netRows = $derived((networks?.networks ?? []).filter((n) => n.env === netTab));
+  const walletRows = $derived(walletBook?.wallets ?? []);
+  const missingRoles = $derived(walletBook?.missing ?? []);
+  const balanceRows = $derived(balances?.balances ?? []);
+  const unreadable = $derived(balanceRows.filter((b) => b.state !== "ok"));
+  const faucetChains = $derived(faucet?.chains ?? []);
+  const sendableRoles = $derived(walletRows.filter((w) => !!w.address));
+  const mainnetSend = $derived(sendNet === "mainnet");
+  const vaultState = $derived(!walletBook ? "reading…" : !walletBook.vault.exists ? "not created" : walletBook.vault.locked ? "locked" : "ready");
   const netOk = $derived(netRows.filter((n) => n.ok).length);
   const elapsed = $derived(
     activeJob
@@ -142,10 +190,18 @@
     }
   }
 
+  async function loadWallets(): Promise<void> {
+    try {
+      walletBook = await getWallets();
+    } catch (error) {
+      if (!failure) failure = explain(error);
+    }
+  }
+
   async function loadAll(): Promise<void> {
     if (!auth.signedIn) return;
     loading = true;
-    await Promise.all([loadCore(), loadJobs(), loadNetworks()]);
+    await Promise.all([loadCore(), loadJobs(), loadNetworks(), loadWallets(), loadBalances(), loadFaucet()]);
     loading = false;
   }
 
@@ -269,6 +325,211 @@
     }
   }
 
+  // --- wallets ---------------------------------------------------------------
+
+  function roleLabel(role: string): string {
+    return role
+      .split("-")
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+  }
+
+  async function copyAddress(row: WalletRow): Promise<void> {
+    if (!row.address) return;
+    try {
+      await navigator.clipboard.writeText(row.address);
+      copiedRole = row.role;
+      window.setTimeout(() => {
+        if (copiedRole === row.role) copiedRole = "";
+      }, 1600);
+    } catch {
+      toast("The browser blocked the clipboard. Select the address and copy it by hand.", "error");
+    }
+  }
+
+  async function generateWalletSet(): Promise<void> {
+    walletBusy = "generate";
+    try {
+      const out = await generateWallets("generate");
+      walletWord = "";
+      toast(`${out.wallets.length} wallets created. Copy the vault file before you send anything.`, "ok");
+      await loadWallets();
+    } catch (error) {
+      const message =
+        error instanceof ApiError && error.code === "vault_exists"
+          ? "A vault already exists. Neither this button nor a new deploy replaces it."
+          : error instanceof ApiError && error.code === "passphrase_missing"
+            ? "Set WALLET_PASSPHRASE on the server, then press Generate again."
+            : error instanceof ApiError && error.code === "confirm_required"
+              ? "Type generate in the confirm box first."
+              : explain(error);
+      toast(message, "error");
+    } finally {
+      walletBusy = "";
+    }
+  }
+
+  async function checkPassphrase(): Promise<void> {
+    walletBusy = "unlock";
+    try {
+      await unlockWallets();
+      toast("The passphrase on the server opens the vault.", "ok");
+      await loadWallets();
+    } catch (error) {
+      const message =
+        error instanceof ApiError && error.code === "passphrase_wrong"
+          ? "WALLET_PASSPHRASE on the server does not open this vault. Fix it before a mint."
+          : error instanceof ApiError && error.code === "vault_missing"
+            ? "There is no vault file yet. Generate the wallets first."
+            : explain(error);
+      toast(message, "error");
+    } finally {
+      walletBusy = "";
+    }
+  }
+
+  async function downloadVault(): Promise<void> {
+    walletBusy = "export";
+    try {
+      const out = await exportWallets();
+      const bytes = Uint8Array.from(atob(out.data), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = out.name || "wallets.vault.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast("Encrypted vault downloaded. Keep it, and keep the passphrase somewhere else.", "ok");
+    } catch (error) {
+      toast(explain(error), "error");
+    } finally {
+      walletBusy = "";
+    }
+  }
+
+  // --- balances --------------------------------------------------------------
+
+  function balRows(role: string): WalletBalance[] {
+    return balanceRows.filter((b) => b.role === role);
+  }
+
+  // One entry per chain, so a deployer with gas on two chains shows both. A chain that could not
+  // be read shows "—": a zero would be a lie, and a wrong zero is worse than a dash.
+  function gasText(role: string): string {
+    const rows = balRows(role);
+    if (!rows.length) return "—";
+    return rows.map((b) => (b.state === "ok" ? `${b.native.amount} ${b.native.symbol}` : "—")).join(" · ");
+  }
+
+  function jailText(role: string): string {
+    const rows = balRows(role);
+    if (!rows.length) return "—";
+    if (rows.every((b) => !b.token)) return "no token";
+    return rows.map((b) => (b.state === "ok" && b.token ? `${b.token.amount} ${b.token.symbol}` : "—")).join(" · ");
+  }
+
+  async function loadBalances(quiet = true): Promise<void> {
+    balBusy = "balances";
+    try {
+      balances = await getWalletBalances();
+    } catch (error) {
+      if (!quiet) toast(explain(error), "error");
+    } finally {
+      balBusy = "";
+    }
+  }
+
+  async function loadFaucet(): Promise<void> {
+    try {
+      faucet = await getFaucetStatus();
+    } catch {
+      faucet = null;
+    }
+  }
+
+  // --- send -------------------------------------------------------------------
+
+  // The chain follows the wallet, so the form cannot ask for JAIL on the wrong chain.
+  function pickWallet(role: string): void {
+    sendFrom = role;
+    const known = balRows(role)[0]?.chain;
+    if (known) sendChain = known;
+    else if (role.startsWith("solana")) sendChain = "solana";
+    else if (role.endsWith("base")) sendChain = "base";
+    else sendChain = "polygon";
+    if (sendChain === "solana") sendToken = "native";
+  }
+
+  function sendError(error: unknown): string {
+    if (!(error instanceof ApiError)) return explain(error);
+    switch (error.code) {
+      case "vault_locked":
+        return "The vault has no key: set WALLET_PASSPHRASE on the server, then press Check the passphrase.";
+      case "mainnet_disabled":
+        return "Mainnet sends are off. Set WALLET_MAINNET_SEND=1 on the server if you mean it.";
+      case "mainnet_treasury":
+        return "On mainnet the treasury is a Safe, so the server holds no treasury key and cannot send from it.";
+      case "over_cap":
+        return "That is over the per-send cap. Raise WALLET_SEND_CAP on the server, or send less.";
+      case "bad_address":
+      case "bad_amount":
+        return error.message;
+      case "solana_token_unsupported":
+        return "JAIL on Solana is not built yet. Send gas (SOL) there for now.";
+      default:
+        return explain(error);
+    }
+  }
+
+  async function send(): Promise<void> {
+    sendBusy = true;
+    lastSend = null;
+    try {
+      const out = await sendFromWallet({
+        from: sendFrom,
+        chain: sendChain,
+        net: sendNet,
+        to: sendTo.trim(),
+        amount: sendAmount.trim(),
+        token: sendToken,
+        confirm: "send",
+      });
+      lastSend = out;
+      sendWord = "";
+      sendAmount = "";
+      toast(`Sent to ${short(out.to)} on ${chainName(out.chain)}.`, "ok");
+      await loadBalances();
+    } catch (error) {
+      toast(sendError(error), "error");
+    } finally {
+      sendBusy = false;
+    }
+  }
+
+  // --- test gas ---------------------------------------------------------------
+
+  async function dripFaucet(chain: string): Promise<void> {
+    faucetBusy = chain;
+    try {
+      const out = await requestFaucet(faucetRole, chain);
+      if (out.url) window.open(out.url, "_blank", "noopener");
+      toast(out.url ? `Faucet sent. A tab opened with the transaction.` : `The faucet answered for ${chain}.`, "ok");
+      await loadBalances();
+    } catch (error) {
+      const message =
+        error instanceof ApiError && error.code === "too_soon"
+          ? "This wallet asked too recently. Wait for the faucet cooldown."
+          : error instanceof ApiError && error.code === "faucet_failed"
+            ? "The faucet did not answer. Use the manual faucet link instead."
+            : explain(error);
+      toast(message, "error");
+    } finally {
+      faucetBusy = "";
+    }
+  }
+
   // --- lifecycle -------------------------------------------------------------
 
   onMount(() => {
@@ -305,6 +566,7 @@
       <nav class="nav" aria-label="Sections">
         <a href="#networks">Networks</a>
         <a href="#actions">Actions</a>
+        <a href="#wallets">Wallets</a>
         <a href="#log">Log</a>
         <a href="#audit">Audit</a>
         <a href="/app/">Public</a>
@@ -533,10 +795,246 @@
         </div>
       </section>
 
+      <!-- wallets -------------------------------------------------------------->
+      <section class="section" id="wallets">
+        <div class="section-head">
+          <span class="eyebrow">03 · wallets</span>
+          <h2>The keys the cycle signs with</h2>
+          <span class="meta">
+            {#if walletBook}
+              vault {vaultState} · {walletBook.vault.passphrase_set ? "passphrase set" : "passphrase missing"}
+            {:else}
+              reading…
+            {/if}
+          </span>
+        </div>
+
+        <div class="card pad-lg">
+          <div class="card-head">
+            <span class="card-label">generated by the tatum wallet provider</span>
+            <span class="pill" class:ok={vaultState === "ready"} class:warn={vaultState === "locked" || vaultState === "not created"}>{vaultState}</span>
+            <button
+              class="act ghost small"
+              disabled={balBusy === "balances" || !walletBook?.vault.exists}
+              title="Read the gas and JAIL balance of every wallet again"
+              onclick={() => loadBalances(false)}
+            >
+              {#if balBusy === "balances"}<span class="spinner"></span>{:else}↻{/if}
+              Balances
+            </button>
+          </div>
+
+          <p class="meta">
+            {#if walletBook}
+              {walletBook.vault.exists ? `vault ${walletBook.vault.path}` : `no vault yet: ${walletBook.vault.path}`}{walletBook.vault.created_at
+                ? ` · created ${when(walletBook.vault.created_at)}`
+                : ""}
+            {:else}
+              reading the vault…
+            {/if}
+          </p>
+
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th scope="col">Wallet</th>
+                  <th scope="col">Chain</th>
+                  <th scope="col">Address</th>
+                  <th scope="col" class="num">Gas</th>
+                  <th scope="col" class="num">JAIL</th>
+                  <th scope="col" class="num">Index</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each walletRows as row (row.role)}
+                  <tr>
+                    <td>{row.label ?? roleLabel(row.role)}</td>
+                    <td class="meta">{row.chain === "evm" ? "evm" : chainName(row.chain)}</td>
+                    <td><code title={row.address ?? ""}>{row.address ?? "—"}</code></td>
+                    <td class="num bal" title={balRows(row.role).map((b) => `${chainName(b.chain)}: ${b.state}`).join("\n")}>{gasText(row.role)}</td>
+                    <td class="num bal">{jailText(row.role)}</td>
+                    <td class="num">{row.index}</td>
+                    <td class="cell-act">
+                      <button class="act ghost small" onclick={() => copyAddress(row)}>
+                        {copiedRole === row.role ? "Copied" : "Copy"}
+                      </button>
+                    </td>
+                  </tr>
+                {/each}
+                {#each missingRoles as role (role)}
+                  <tr class="is-missing">
+                    <td>{roleLabel(role)}</td>
+                    <td class="meta">{role.startsWith("solana") ? "solana" : "evm"}</td>
+                    <td><code>—</code></td>
+                    <td class="num bal">—</td>
+                    <td class="num bal">—</td>
+                    <td class="num">—</td>
+                    <td class="cell-act"><span class="pill warn">missing</span></td>
+                  </tr>
+                {/each}
+                {#if walletRows.length === 0 && missingRoles.length === 0}
+                  <tr><td colspan="7" class="empty">No wallet in the vault yet.</td></tr>
+                {/if}
+              </tbody>
+            </table>
+          </div>
+
+          {#if unreadable.length}
+            <p class="meta warn-text wallet-warn">
+              No balance for {unreadable.map((b) => `${roleLabel(b.role)} (${b.state})`).join(", ")}. Set a node for that
+              chain, then press Balances.
+            </p>
+          {/if}
+
+          <div class="wallet-tools">
+            {#if walletBook && !walletBook.vault.exists}
+              <div class="wallet-gen">
+                <label class="field-label" for="confirm-wallets">Type generate to confirm</label>
+                <input id="confirm-wallets" bind:value={walletWord} placeholder="generate" autocomplete="off" spellcheck="false" />
+                <button
+                  class="act primary"
+                  disabled={walletWord.trim() !== "generate" || !walletBook.vault.passphrase_set || walletBusy === "generate"}
+                  onclick={() => generateWalletSet()}
+                >
+                  {#if walletBusy === "generate"}<span class="spinner"></span>{:else}✚{/if}
+                  Generate all wallets
+                </button>
+              </div>
+              {#if !walletBook.vault.passphrase_set}
+                <p class="meta warn-text">
+                  Set WALLET_PASSPHRASE on the server before you generate. The file is encrypted with it, and nothing
+                  can open the file without it.
+                </p>
+              {/if}
+            {:else}
+              <button class="act" disabled={!walletBook?.vault.exists || walletBusy === "unlock"} onclick={() => checkPassphrase()}>
+                {#if walletBusy === "unlock"}<span class="spinner"></span>{:else}✓{/if}
+                Check the passphrase
+              </button>
+              <button class="act ghost" disabled={!walletBook?.vault.exists || walletBusy === "export"} onclick={() => downloadVault()}>
+                {#if walletBusy === "export"}<span class="spinner"></span>{:else}↓{/if}
+                Download encrypted vault
+              </button>
+            {/if}
+          </div>
+
+          {#if walletBook?.vault.exists && !walletBook.vault.locked}
+            <div class="wallet-split">
+              <div class="wallet-block">
+                <span class="card-label">send from a wallet</span>
+                <div class="send-grid">
+                  <label class="field-label" for="send-from">Wallet</label>
+                  <select id="send-from" value={sendFrom} onchange={(event) => pickWallet(event.currentTarget.value)}>
+                    <option value="">Pick a wallet</option>
+                    {#each sendableRoles as w (w.role)}
+                      <option value={w.role}>{w.label ?? roleLabel(w.role)}</option>
+                    {/each}
+                  </select>
+
+                  <label class="field-label" for="send-net">Network</label>
+                  <select id="send-net" bind:value={sendNet}>
+                    <option value="testnet">devnet</option>
+                    <option value="mainnet">mainnet</option>
+                  </select>
+
+                  <label class="field-label" for="send-chain">Chain</label>
+                  <select id="send-chain" bind:value={sendChain}>
+                    <option value="polygon">{sendNet === "mainnet" ? "Polygon" : "Polygon Amoy"}</option>
+                    <option value="base">{sendNet === "mainnet" ? "Base" : "Base Sepolia"}</option>
+                    <option value="solana">{sendNet === "mainnet" ? "Solana" : "Solana devnet"}</option>
+                  </select>
+
+                  <label class="field-label" for="send-token">Asset</label>
+                  <select id="send-token" bind:value={sendToken}>
+                    <option value="native">gas</option>
+                    <option value="jail">JAIL</option>
+                  </select>
+
+                  <label class="field-label" for="send-to">To</label>
+                  <input id="send-to" bind:value={sendTo} placeholder="0x…" autocomplete="off" spellcheck="false" />
+
+                  <label class="field-label" for="send-amount">Amount</label>
+                  <input id="send-amount" bind:value={sendAmount} placeholder="0.01" inputmode="decimal" autocomplete="off" />
+                </div>
+
+                {#if mainnetSend}
+                  <p class="meta warn-text">
+                    Mainnet spends real money, and the treasury role cannot send there: the Safe holds it. Check the
+                    chain and the address before you press Send.
+                  </p>
+                {/if}
+
+                <div class="wallet-gen">
+                  <label class="field-label" for="confirm-send">Type send to confirm</label>
+                  <input id="confirm-send" bind:value={sendWord} placeholder="send" autocomplete="off" spellcheck="false" />
+                  <button
+                    class="act primary"
+                    disabled={!sendFrom || !sendTo.trim() || !sendAmount.trim() || sendWord.trim() !== "send" || sendBusy}
+                    onclick={() => send()}
+                  >
+                    {#if sendBusy}<span class="spinner"></span>{:else}→{/if}
+                    Send
+                  </button>
+                </div>
+
+                {#if lastSend}
+                  <p class="meta">
+                    Sent {lastSend.amount} on {chainName(lastSend.chain)} to {short(lastSend.to)}.
+                    {#if lastSend.explorer}
+                      <a href={lastSend.explorer} target="_blank" rel="noreferrer">See the transaction</a>
+                    {/if}
+                  </p>
+                {/if}
+              </div>
+
+              <div class="wallet-block">
+                <span class="card-label">fund these wallets with test gas</span>
+                <div class="wallet-gen">
+                  <label class="field-label" for="faucet-role">Wallet to fund</label>
+                  <select id="faucet-role" bind:value={faucetRole}>
+                    {#each sendableRoles as w (w.role)}
+                      <option value={w.role}>{w.label ?? roleLabel(w.role)}</option>
+                    {/each}
+                  </select>
+                </div>
+
+                {#if faucet?.enabled}
+                  <div class="row">
+                    {#each faucetChains as c (c.chain)}
+                      <button class="act" disabled={faucetBusy === c.chain} onclick={() => dripFaucet(c.chain)}>
+                        {#if faucetBusy === c.chain}<span class="spinner"></span>{:else}⛽{/if}
+                        {c.label}
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <div class="row">
+                    {#each faucetChains as c (c.chain)}
+                      <a class="act ghost" href={c.manual_url} target="_blank" rel="noreferrer">{c.label} faucet</a>
+                    {/each}
+                  </div>
+                  <p class="meta">
+                    Set FAUCET_API_KEY on the server to drip from here. Until then these buttons open the faucet page.
+                  </p>
+                {/if}
+              </div>
+            </div>
+          {/if}
+
+          <p class="meta wallet-note">
+            The keys stay on the server and never reach this page. The file is encrypted with WALLET_PASSPHRASE, so
+            keep a copy of the file and keep the passphrase somewhere else. A new deploy does not replace the file: it
+            sits on the data disk next to the ledger.
+          </p>
+        </div>
+      </section>
+
       <!-- live log ------------------------------------------------------------>
       <section class="section" id="log">
         <div class="section-head">
-          <span class="eyebrow">03 · live log</span>
+          <span class="eyebrow">04 · live log</span>
           <h2>Watch a job</h2>
           {#if activeJob}
             <span class="meta">
@@ -641,7 +1139,7 @@
       <!-- reconciliation, issuance, treasury ---------------------------------->
       <section class="section">
         <div class="section-head">
-          <span class="eyebrow">04 · ledger</span>
+          <span class="eyebrow">05 · ledger</span>
           <h2>Ledger and treasury, per chain</h2>
           <span class="meta">{recon ? `checked ${ago(recon.checked_at)}` : "reading…"}</span>
         </div>
@@ -711,7 +1209,7 @@
 
       <section class="section">
         <div class="section-head">
-          <span class="eyebrow">05 · treasury</span>
+          <span class="eyebrow">06 · treasury</span>
           <h2>Recent outflows</h2>
           <span class="meta">newest 20 awards · every one is a transfer, never a mint</span>
         </div>
@@ -760,7 +1258,7 @@
 
       <section class="section" id="audit">
         <div class="section-head">
-          <span class="eyebrow">06 · audit</span>
+          <span class="eyebrow">07 · audit</span>
           <h2>The last 50 actions</h2>
           <span class="meta">sign-ins, jobs, pauses and awards</span>
         </div>
@@ -988,6 +1486,90 @@
     color: #ffb3a8;
   }
 
+  .cell-act {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .is-missing td {
+    color: var(--dim);
+  }
+
+  .wallet-tools {
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-top: 0.9rem;
+  }
+
+  .wallet-gen {
+    display: grid;
+    gap: 0.4rem;
+    width: min(320px, 100%);
+  }
+
+  .wallet-note {
+    margin-top: 1rem;
+    max-width: 88ch;
+  }
+
+  .wallet-warn {
+    margin-top: 0.7rem;
+  }
+
+  .wallet-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem 1.4rem;
+    margin-top: 1.2rem;
+  }
+
+  .wallet-block {
+    display: grid;
+    align-content: start;
+    gap: 0.6rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .send-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.45rem 0.7rem;
+    align-items: center;
+  }
+
+  .send-grid input,
+  .send-grid select,
+  .wallet-gen select {
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #0a0e11;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    padding: 0.5rem 0.6rem;
+    width: 100%;
+  }
+
+  .send-grid input:focus,
+  .send-grid select:focus,
+  .wallet-gen select:focus {
+    border-color: var(--amber);
+    outline: none;
+  }
+
+  .bal {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  a.act {
+    text-decoration: none;
+  }
+
   .row {
     display: flex;
     gap: 0.5rem;
@@ -1108,6 +1690,10 @@
     .hero {
       grid-template-columns: 1fr;
       align-items: start;
+    }
+
+    .wallet-split {
+      grid-template-columns: 1fr;
     }
   }
 

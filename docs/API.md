@@ -145,6 +145,7 @@ log by line number. The log lives in memory (last 2000 lines) and is lost on res
 | POST | `/admin/wallets/generate` | create the whole set: `{"confirm":"generate"}`, once only |
 | POST | `/admin/wallets/unlock` | does the server passphrase open the vault: `{ok:true}` or 409 |
 | GET | `/admin/wallets/export` | the encrypted vault file as base64, for a backup |
+| POST | `/admin/wallets/import` | put an exported file back: `{"confirm":"import","vault":<file text>}`. Refuses an existing vault, and a file this passphrase cannot open |
 | GET | `/admin/wallets/balances?net=testnet` | native and JAIL balance per wallet, read from the chains |
 | POST | `/admin/wallets/send` | move coins out: `{from,chain,to,amount,token,confirm:"send"}` |
 | GET | `/admin/wallets/faucet` | is a faucet key set, and what the chains are |

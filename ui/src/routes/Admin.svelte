@@ -7,6 +7,7 @@
     explain,
     exportWallets,
     generateWallets,
+    importWallets,
     getFaucetStatus,
     getWalletBalances,
     getWallets,
@@ -99,6 +100,9 @@
   let sendBusy = $state(false);
   let faucetRole = $state("deployer");
   let faucetBusy = $state("");
+  let importWord = $state("");
+  let importVaultText = $state("");
+  let importFileName = $state("");
   let copiedRole = $state("");
   let toasts = $state<{ id: number; text: string; kind: "ok" | "error" }[]>([]);
   let toastId = 0;
@@ -363,6 +367,50 @@
             : error instanceof ApiError && error.code === "confirm_required"
               ? "Type generate in the confirm box first."
               : explain(error);
+      toast(message, "error");
+    } finally {
+      walletBusy = "";
+    }
+  }
+
+  // Import. The file is the one the Download button saved, and the server checks it against
+  // WALLET_PASSPHRASE before it writes anything.
+  async function pickVaultFile(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    importFileName = file?.name ?? "";
+    if (!file) {
+      importVaultText = "";
+      return;
+    }
+    if (file.size > 6000) {
+      importVaultText = "";
+      toast("That file is too big for a vault. Pick the wallets.vault.json file you downloaded.", "error");
+      return;
+    }
+    importVaultText = await file.text();
+  }
+
+  async function importWalletSet(): Promise<void> {
+    walletBusy = "import";
+    try {
+      const out = await importWallets(importVaultText);
+      importVaultText = "";
+      importFileName = "";
+      importWord = "";
+      toast(`${out.wallets.length} wallets imported. Download the file once more and keep it safe.`, "ok");
+      await loadWallets();
+    } catch (error) {
+      const message =
+        error instanceof ApiError && error.code === "passphrase_mismatch"
+          ? "That file was made with another passphrase. Set WALLET_PASSPHRASE to the one it was made with."
+          : error instanceof ApiError && error.code === "vault_exists"
+            ? "A vault is already here. An import never replaces one: move the file away first."
+            : error instanceof ApiError && error.code === "bad_vault"
+              ? "That file is not a jailcoin vault."
+              : error instanceof ApiError && error.code === "passphrase_missing"
+                ? "Set WALLET_PASSPHRASE on the server, then import again."
+                : explain(error);
       toast(message, "error");
     } finally {
       walletBusy = "";
@@ -936,6 +984,19 @@
                   can open the file without it.
                 </p>
               {/if}
+              <div class="wallet-gen import-vault">
+                <label class="field-label" for="vault-file">Or put back a vault you downloaded</label>
+                <input id="vault-file" type="file" accept=".json,application/json" onchange={pickVaultFile} />
+                <input bind:value={importWord} placeholder="import" autocomplete="off" spellcheck="false" />
+                <button
+                  class="act ghost"
+                  disabled={importWord.trim() !== "import" || !importVaultText || !walletBook.vault.passphrase_set || walletBusy === "import"}
+                  onclick={() => importWalletSet()}
+                >
+                  {#if walletBusy === "import"}<span class="spinner"></span>{:else}↑{/if}
+                  {importFileName ? `Import ${importFileName}` : "Import a vault"}
+                </button>
+              </div>
             {:else}
               <button class="act" disabled={!walletBook?.vault.exists || walletBusy === "unlock"} onclick={() => checkPassphrase()}>
                 {#if walletBusy === "unlock"}<span class="spinner"></span>{:else}✓{/if}
@@ -945,6 +1006,10 @@
                 {#if walletBusy === "export"}<span class="spinner"></span>{:else}↓{/if}
                 Download encrypted vault
               </button>
+              <span class="meta">
+                Keep that file. The Import button on a server with no vault uses it, and the passphrase on that
+                server must be the same one.
+              </span>
             {/if}
           </div>
 

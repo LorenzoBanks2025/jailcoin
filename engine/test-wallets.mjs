@@ -5,7 +5,7 @@
 //
 //   node engine/test-wallets.mjs
 
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { privateKeyToAccount } from "viem/accounts";
@@ -13,6 +13,7 @@ import {
   ROLES,
   bip39Seed,
   createVault,
+  importVault,
   keyFor,
   openVault,
   readVault,
@@ -236,6 +237,53 @@ setEnv({ vault: file, passphrase: PHRASE });
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
+}
+
+// --- 10. an exported vault goes back ------------------------------------------
+{
+  const codeOf = (fn) => {
+    try {
+      fn();
+      return null;
+    } catch (err) {
+      return err.code;
+    }
+  };
+  const source = dir();
+  setEnv({ vault: path.join(source, "wallets.vault.json"), passphrase: PHRASE });
+  const made3 = await createVault();
+  const text = readFileSync(path.join(source, "wallets.vault.json"), "utf8");
+
+  const target = dir();
+  const targetFile = path.join(target, "wallets.vault.json");
+  setEnv({ vault: targetFile, passphrase: PHRASE });
+  const back = importVault({ vault: text });
+  ok("an import holds every role", back.wallets.length === ROLES.length, String(back.wallets.length));
+  ok(
+    "the imported address is the one that was made",
+    back.wallets.find((w) => w.role === "deployer").address === made3.wallets.find((w) => w.role === "deployer").address
+  );
+  ok("the file is at the server path after the import", vaultStatus().exists === true);
+  ok("the imported vault opens with this passphrase", openVault() === true);
+  ok("the imported file is 0600", (statSync(targetFile).mode & 0o777) === 0o600);
+  ok(
+    "the public list is written again",
+    JSON.parse(readFileSync(path.join(target, "wallets.known.json"), "utf8")).wallets.length === ROLES.length
+  );
+  ok("an import never replaces a vault", codeOf(() => importVault({ vault: text })) === "vault_exists");
+  ok("the imported vault gives a key", /^0x[0-9a-f]{64}$/.test(await keyFor("deployer")));
+
+  // A file made with another passphrase must not land: the panel could list it but never open it.
+  const otherDir = dir();
+  setEnv({ vault: path.join(otherDir, "wallets.vault.json"), passphrase: "a different long passphrase" });
+  ok("a file from another passphrase is refused", codeOf(() => importVault({ vault: text })) === "passphrase_mismatch");
+  ok("a refused import writes nothing", !existsSync(path.join(otherDir, "wallets.vault.json")));
+
+  setEnv({ vault: path.join(dir(), "wallets.vault.json"), passphrase: PHRASE });
+  ok("junk is not a vault", codeOf(() => importVault({ vault: "not json" })) === "bad_vault");
+  ok("an empty vault is not a vault", codeOf(() => importVault({ vault: { v: 1, wallets: [] } })) === "bad_vault");
+  setEnv({ vault: path.join(dir(), "wallets.vault.json"), passphrase: "short" });
+  ok("an import needs the passphrase too", codeOf(() => importVault({ vault: text })) === "passphrase_missing");
 }
 
 setEnv({ vault: ENV.WALLET_VAULT, passphrase: ENV.WALLET_PASSPHRASE });

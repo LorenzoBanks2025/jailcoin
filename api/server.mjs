@@ -16,7 +16,7 @@ import { openLedger, CHAINS, DEFAULTS } from "../engine/db.mjs";
 import { bridgeMode, provider as bridgeProvider, ledgerSide } from "../engine/bridge.mjs";
 import { ensureAuthTables, makeChallenge, verifyLogin, sessionFrom, killSession } from "./auth.mjs";
 import { createJobRunner, networksStatus } from "./jobs.mjs";
-import { createVault, openVault, passphraseSet, readVault, vaultPath, vaultStatus } from "../engine/wallets.mjs";
+import { createVault, importVault, openVault, passphraseSet, readVault, vaultPath, vaultStatus } from "../engine/wallets.mjs";
 import { balances, faucet, faucetStatus, send as walletSend } from "../engine/wallet-tx.mjs";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -878,6 +878,26 @@ route("POST", /^\/v1\/admin\/wallets\/generate$/, "admin", async (req, res) => {
     const status = code === "vault_exists" || code === "passphrase_missing" ? 409 : 500;
     audit(req, req.key, status, `wallet vault refused: ${code}`);
     fail(res, status, code, err.message || "the vault could not be created");
+  }
+});
+
+// Put an exported file back. The way to move a set to a new server, or to recover one that ran
+// without a disk. Refuses to overwrite, and refuses a file this passphrase cannot open.
+route("POST", /^\/v1\/admin\/wallets\/import$/, "admin", async (req, res) => {
+  const b = await readJson(req);
+  if (String(b.confirm || "") !== "import") {
+    return fail(res, 400, "confirm_required", "type import in the confirm box");
+  }
+  try {
+    const out = importVault({ vault: b.vault });
+    audit(req, req.key, 201, `wallets imported: ${out.wallets.length}`);
+    send(res, 201, { ok: true, wallets: out.wallets, vault: vaultView().vault });
+  } catch (err) {
+    const code = err.code || "import_failed";
+    const status =
+      code === "bad_vault" ? 400 : ["vault_exists", "passphrase_missing", "passphrase_mismatch"].includes(code) ? 409 : 500;
+    audit(req, req.key, status, `wallet import refused: ${code}`);
+    fail(res, status, code, err.message || "the vault could not be imported");
   }
 });
 

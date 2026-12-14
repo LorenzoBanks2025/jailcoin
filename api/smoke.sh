@@ -208,6 +208,9 @@ eq "the wallet list holds no key" \
 t "generate needs the confirm word" 400 POST /v1/admin/wallets/generate "${S[@]}" "${J[@]}" -d '{"confirm":"no"}'
 t "generate needs a passphrase" 409 POST /v1/admin/wallets/generate "${S[@]}" "${J[@]}" -d '{"confirm":"generate"}'
 t "export needs a vault"  409 GET /v1/admin/wallets/export "${S[@]}"
+t "import needs the confirm word" 400 POST /v1/admin/wallets/import "${S[@]}" "${J[@]}" -d '{"vault":"x"}'
+t "import needs a passphrase"  409 POST /v1/admin/wallets/import "${S[@]}" "${J[@]}" -d '{"confirm":"import","vault":"x"}'
+t "an import is never for a reader" 403 POST /v1/admin/wallets/import "${R[@]}" "${J[@]}" -d '{"confirm":"import","vault":"x"}'
 t "wallet balances"       200 GET /v1/admin/wallets/balances "${S[@]}"
 t "faucet status"         200 GET /v1/admin/wallets/faucet "${S[@]}"
 t "send needs the confirm word" 400 POST /v1/admin/wallets/send "${S[@]}" "${J[@]}" \

@@ -71,6 +71,23 @@ copy_db() {
   return 0
 }
 
+# Is the data directory a mounted disk, or just a folder inside the image? A folder inside the
+# image is empty again on every deploy, and that looks exactly like "the wallets went away".
+# The device number is the test: a separate filesystem has its own.
+check_disk() {
+  [ -d "$DATA_DIR" ] || return 0
+  dev_data=$(stat -c %d "$DATA_DIR" 2>/dev/null || echo "")
+  dev_root=$(stat -c %d / 2>/dev/null || echo "")
+  files=$(ls -A "$DATA_DIR" 2>/dev/null | tr '\n' ' ')
+  if [ -n "$dev_data" ] && [ "$dev_data" = "$dev_root" ]; then
+    say "WARNING: $DATA_DIR is not a mounted disk (same filesystem as /), so a deploy wipes it. Mount a disk at $DATA_DIR."
+  else
+    say "disk $DATA_DIR is mounted (device $dev_data); it holds: ${files:-nothing yet}"
+  fi
+}
+
+check_disk
+
 if [ -f "$DB" ]; then
   say "ledger $DB ($(wc -c <"$DB" | tr -d ' ') bytes)"
 

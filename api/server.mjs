@@ -16,6 +16,8 @@ import { openLedger, CHAINS, DEFAULTS } from "../engine/db.mjs";
 import { bridgeMode, provider as bridgeProvider, ledgerSide } from "../engine/bridge.mjs";
 import { ensureAuthTables, makeChallenge, verifyLogin, sessionFrom, killSession } from "./auth.mjs";
 import { createJobRunner, networksStatus } from "./jobs.mjs";
+import { createVault, openVault, passphraseSet, readVault, vaultPath, vaultStatus } from "../engine/wallets.mjs";
+import { balances, faucet, faucetStatus, send as walletSend } from "../engine/wallet-tx.mjs";
 
 const PORT = Number(process.env.PORT || 3000);
 const DB_PATH = process.env.LEDGER_DB || path.join("data", "ledger.db");
@@ -824,6 +826,146 @@ route("GET", /^\/v1\/admin\/jobs\/([A-Za-z0-9_]+)$/, "admin", (req, res, id, url
 route("POST", /^\/v1\/admin\/jobs\/([A-Za-z0-9_]+)\/cancel$/, "admin", (req, res, id) => {
   const out = jobs.cancel(id, req.key, req);
   if (out.error) return fail(res, out.error.status, out.error.code, out.error.message);
+  send(res, 200, out);
+});
+
+// --- admin console: the wallet vault -------------------------------------------
+// One encrypted file holds the mnemonic for every wallet this project needs. The API can read
+// the addresses (they are public) and can create the vault once. It never returns a key or the
+// mnemonic: a key that reaches a browser has to be treated as lost.
+
+const vaultView = () => {
+  const s = vaultStatus();
+  return {
+    vault: {
+      path: s.path,
+      exists: s.exists,
+      locked: s.locked,
+      passphrase_set: s.passphrase_set,
+      created_at: s.created_at,
+    },
+    wallets: s.wallets,
+    missing: s.missing,
+  };
+};
+
+route("GET", /^\/v1\/admin\/wallets$/, "admin", (req, res) => {
+  send(res, 200, vaultView());
+});
+
+// Create the whole set in one go. Refuses to overwrite: a second vault would strand every address
+// the first one made, and the accounts that already hold coins.
+route("POST", /^\/v1\/admin\/wallets\/generate$/, "admin", async (req, res) => {
+  const b = await readJson(req);
+  if (String(b.confirm || "") !== "generate") {
+    return fail(res, 400, "confirm_required", "type generate in the confirm box");
+  }
+  try {
+    const out = await createVault();
+    audit(req, req.key, 201, `wallets created: ${out.wallets.length}`);
+    send(res, 201, { ok: true, wallets: out.wallets, vault: vaultView().vault });
+  } catch (err) {
+    const code = err.code || "vault_failed";
+    const status = code === "vault_exists" || code === "passphrase_missing" ? 409 : 500;
+    audit(req, req.key, status, `wallet vault refused: ${code}`);
+    fail(res, status, code, err.message || "the vault could not be created");
+  }
+});
+
+// Prove the passphrase in the server environment opens the file. Returns no secret.
+route("POST", /^\/v1\/admin\/wallets\/unlock$/, "admin", async (req, res) => {
+  if (!readVault()) return fail(res, 409, "vault_missing", "no vault file yet: generate the wallets first");
+  if (!passphraseSet()) return fail(res, 409, "passphrase_missing", "set WALLET_PASSPHRASE on the server first");
+  const ok = await openVault(process.env.WALLET_PASSPHRASE);
+  audit(req, req.key, ok ? 200 : 409, `wallet vault unlock ${ok ? "ok" : "wrong passphrase"}`);
+  if (!ok) return fail(res, 409, "passphrase_wrong", "the passphrase on the server does not open this vault");
+  send(res, 200, { ok: true });
+});
+
+// The file for a backup. It is encrypted, so it is useless without the passphrase.
+route("GET", /^\/v1\/admin\/wallets\/export$/, "admin", async (req, res) => {
+  if (!readVault()) return fail(res, 409, "vault_missing", "no vault file yet: generate the wallets first");
+  const data = (await readFile(vaultPath())).toString("base64");
+  audit(req, req.key, 200, `wallet vault exported (${data.length} b64 chars)`);
+  send(res, 200, { name: "wallets.vault.json", data });
+});
+
+// What each wallet holds. Reads every chain, so it is slow and admin only. A dead node is a row
+// with a state, never an error for the whole page.
+route("GET", /^\/v1\/admin\/wallets\/balances$/, "admin", async (req, res) => {
+  const net = new URL(req.url || "/", "http://localhost").searchParams.get("net") === "mainnet" ? "mainnet" : "testnet";
+  const out = await balances({ net });
+  send(res, 200, out);
+});
+
+// The status a refusal code answers with. Input problems are 400, state problems 409 or 403.
+const SEND_STATUS = {
+  confirm_required: 400,
+  bad_role: 400,
+  bad_token: 400,
+  bad_chain: 400,
+  wrong_chain: 400,
+  bad_address: 400,
+  bad_amount: 400,
+  over_cap: 400,
+  no_token: 409,
+  vault_missing: 409,
+  vault_locked: 409,
+  mainnet_disabled: 403,
+  mainnet_treasury: 403,
+  no_rpc: 502,
+  solana_unsupported: 501,
+  solana_token_unsupported: 501,
+};
+
+// Move money out of one wallet. This is the only route that signs with a vault key, so it says
+// every refusal in words and writes an audit row whether it sent or not.
+route("POST", /^\/v1\/admin\/wallets\/send$/, "admin", async (req, res) => {
+  const b = await readJson(req);
+  const net = b.net === "mainnet" ? "mainnet" : "testnet";
+  try {
+    const out = await walletSend({
+      from: String(b.from || ""),
+      chain: String(b.chain || ""),
+      to: String(b.to || ""),
+      amount: b.amount,
+      token: b.token === "jail" ? "jail" : "native",
+      net,
+      confirmSend: b.confirm,
+    });
+    audit(req, req.key, 201, `wallet send ${b.amount} ${b.token || "native"} ${b.from} ${b.chain} tx ${out.tx}`);
+    send(res, 201, out);
+  } catch (err) {
+    const code = err.code || "send_failed";
+    const status = SEND_STATUS[code] || 502;
+    audit(req, req.key, status, `wallet send refused: ${code}`);
+    fail(res, status, code, err.message || "the send failed");
+  }
+});
+
+// Test gas from a faucet. No key means the panel shows the manual faucet links instead.
+route("GET", /^\/v1\/admin\/wallets\/faucet$/, "admin", (req, res) => {
+  send(res, 200, faucetStatus());
+});
+
+// One drip per chain per minute: a faucet has its own limits, and a loop must not burn them.
+const lastDrip = new Map();
+route("POST", /^\/v1\/admin\/wallets\/faucet$/, "admin", async (req, res) => {
+  const b = await readJson(req);
+  const chain = String(b.chain || "");
+  const role = String(b.role || "deployer");
+  const wait = 60_000 - (Date.now() - (lastDrip.get(chain) || 0));
+  if (wait > 0) {
+    return fail(res, 429, "too_soon", `a drip on ${chain} was requested less than a minute ago: wait ${Math.ceil(wait / 1000)} s`);
+  }
+  const out = await faucet({ chain, role, address: b.address ? String(b.address) : undefined });
+  if (!out.ok) {
+    const status = out.code === "faucet_disabled" ? 409 : out.code === "bad_address" || out.code === "bad_chain" ? 400 : 502;
+    audit(req, req.key, status, `faucet refused: ${out.code}`);
+    return fail(res, status, out.code, out.message);
+  }
+  lastDrip.set(chain, Date.now());
+  audit(req, req.key, 200, `faucet drip ${chain} -> ${out.address}`);
   send(res, 200, out);
 });
 

@@ -141,6 +141,14 @@ log by line number. The log lives in memory (last 2000 lines) and is lost on res
 | GET | `/admin/jobs` | the last 20 jobs, plus the task list and whether deploys are enabled |
 | POST | `/admin/jobs` | start a job: `{"task":"scrape"}` |
 | GET | `/admin/jobs/:id?since=<n>` | job state and the lines numbered above `n` |
+| GET | `/admin/wallets` | the vault state and the public address of every wallet |
+| POST | `/admin/wallets/generate` | create the whole set: `{"confirm":"generate"}`, once only |
+| POST | `/admin/wallets/unlock` | does the server passphrase open the vault: `{ok:true}` or 409 |
+| GET | `/admin/wallets/export` | the encrypted vault file as base64, for a backup |
+| GET | `/admin/wallets/balances?net=testnet` | native and JAIL balance per wallet, read from the chains |
+| POST | `/admin/wallets/send` | move coins out: `{from,chain,to,amount,token,confirm:"send"}` |
+| GET | `/admin/wallets/faucet` | is a faucet key set, and what the chains are |
+| POST | `/admin/wallets/faucet` | drip test gas: `{role,chain}`, one per chain per minute |
 | POST | `/admin/jobs/:id/cancel` | SIGTERM the child, or stop watching a deploy |
 
 | Task | Runs | Notes |

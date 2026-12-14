@@ -13,11 +13,16 @@ import { createRequire } from "node:module";
 import { privateKeyToAccount } from "viem/accounts";
 
 const require = createRequire(import.meta.url);
+// Root first: web3.js is a runtime dependency now, so a checkout with no contracts install still
+// derives a Solana address. The contracts copy stays as the fallback.
 let solana = null;
-try {
-  solana = require("../contracts/node_modules/@solana/web3.js");
-} catch {
-  solana = null;
+for (const id of ["@solana/web3.js", "../contracts/node_modules/@solana/web3.js"]) {
+  try {
+    solana = require(id);
+    break;
+  } catch {
+    solana = null;
+  }
 }
 
 // --- what the code actually reads -------------------------------------------

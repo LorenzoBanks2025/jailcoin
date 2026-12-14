@@ -1,4 +1,13 @@
-import type { Session } from "./types";
+import type {
+  BalancesResponse,
+  FaucetResponse,
+  FaucetStatus,
+  SendResponse,
+  Session,
+  WalletsResponse,
+  WalletRow,
+  WalletExport,
+} from "./types";
 
 const TOKEN_KEY = "jailcoin.session";
 
@@ -98,6 +107,57 @@ export function explain(error: unknown): string {
   }
   if (error.status === 429) return "Slow down. The API is rate limiting this wallet.";
   return `${error.message} (HTTP ${error.status})`;
+}
+
+// --- wallets ----------------------------------------------------------------
+// The mnemonic and the private keys never leave the server. These calls read the public
+// addresses, create the vault once, and hand back the encrypted file for a backup.
+
+export function getWallets(): Promise<WalletsResponse> {
+  return api<WalletsResponse>("/api/v1/admin/wallets");
+}
+
+export function generateWallets(confirm: string): Promise<{ ok: boolean; wallets: WalletRow[] }> {
+  return api<{ ok: boolean; wallets: WalletRow[] }>("/api/v1/admin/wallets/generate", {
+    method: "POST",
+    body: { confirm },
+  });
+}
+
+export function unlockWallets(): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>("/api/v1/admin/wallets/unlock", { method: "POST", body: {} });
+}
+
+export function exportWallets(): Promise<WalletExport> {
+  return api<WalletExport>("/api/v1/admin/wallets/export");
+}
+
+// Gas and JAIL per wallet. A chain with no node comes back as state "no_rpc", not as zero.
+export function getWalletBalances(): Promise<BalancesResponse> {
+  return api<BalancesResponse>("/api/v1/admin/wallets/balances");
+}
+
+// The server signs with a key from the vault and broadcasts. Nothing secret comes back.
+export function sendFromWallet(input: {
+  from: string;
+  chain: string;
+  net: "testnet" | "mainnet";
+  to: string;
+  amount: string;
+  token: "native" | "jail";
+  confirm: string;
+}): Promise<SendResponse> {
+  return api<SendResponse>("/api/v1/admin/wallets/send", { method: "POST", body: input });
+}
+
+// Test gas. "enabled" is false when the server has no FAUCET_API_KEY, and the panel shows the
+// manual faucet links instead.
+export function getFaucetStatus(): Promise<FaucetStatus> {
+  return api<FaucetStatus>("/api/v1/admin/wallets/faucet");
+}
+
+export function requestFaucet(role: string, chain: string): Promise<FaucetResponse> {
+  return api<FaucetResponse>("/api/v1/admin/wallets/faucet", { method: "POST", body: { role, chain } });
 }
 
 interface EthereumProvider {

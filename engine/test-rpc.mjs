@@ -50,8 +50,11 @@ withEnv({ TATUM_API_KEY: KEY }, () => {
   ok("amoy defaults to the Tatum Amoy gateway", rpcUrl("amoy") === "https://polygon-amoy.gateway.tatum.io", rpcUrl("amoy"));
   ok("base defaults to the Tatum Base gateway", rpcUrl("base") === "https://base-mainnet.gateway.tatum.io", rpcUrl("base"));
   ok("baseSepolia defaults to the Tatum Sepolia gateway", rpcUrl("baseSepolia") === "https://base-sepolia.gateway.tatum.io", rpcUrl("baseSepolia"));
-  ok("solana defaults to the Tatum Solana gateway", rpcUrl("solana") === "https://solana-mainnet.gateway.tatum.io", rpcUrl("solana"));
-  ok("solanaDevnet defaults to the Tatum devnet gateway", rpcUrl("solanaDevnet") === "https://solana-devnet.gateway.tatum.io", rpcUrl("solanaDevnet"));
+  // Solana is the exception on purpose: the free Tatum plan gates getBalance, so a Solana read
+  // through Tatum answers "paid plans only". The public node answers for nothing.
+  ok("solana skips Tatum for the public mainnet node", rpcUrl("solana") === "https://api.mainnet-beta.solana.com", rpcUrl("solana"));
+  ok("solanaDevnet skips Tatum for the public devnet node", rpcUrl("solanaDevnet") === "https://api.devnet.solana.com", rpcUrl("solanaDevnet"));
+  ok("the solana source is the public node", rpcSource("solanaDevnet") === "public", rpcSource("solanaDevnet"));
   ok("the source is tatum", rpcSource("baseSepolia") === "tatum", rpcSource("baseSepolia"));
   ok("the env name is the one to set", rpcEnvName("baseSepolia") === "RPC_URL_BASE_SEPOLIA", rpcEnvName("baseSepolia"));
 });

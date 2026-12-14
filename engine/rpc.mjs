@@ -2,9 +2,11 @@
 //
 // Order for a chain:
 //   1. RPC_URL_<CHAIN>       your own node, wins over everything
-//   2. the Tatum gateway     used when TATUM_API_KEY is set
-//   3. the old shared name   RPC_URL_POLYGON / RPC_URL_BASE for the testnets
-//   4. nothing               the caller reports the chain as unconfigured
+//   2. the old shared name   RPC_URL_POLYGON / RPC_URL_BASE / RPC_URL_SOLANA for the testnets
+//   3. the free public node  Solana only. The free Tatum plan gates getBalance, so a Solana
+//                            read through Tatum answers 403 and the panel shows no balance
+//   4. the Tatum gateway     used when TATUM_API_KEY is set
+//   5. nothing               the caller reports the chain as unconfigured
 //
 // Tatum URLs look like https://base-sepolia.gateway.tatum.io and need the key in an
 // x-api-key header. The key goes only to a *.gateway.tatum.io host, never to a node
@@ -15,8 +17,20 @@ export const NETWORKS = {
   amoy: { env: "AMOY", tatum: "polygon-amoy", testnet: true, alias: "POLYGON" },
   base: { env: "BASE", tatum: "base-mainnet", testnet: false, alias: null },
   baseSepolia: { env: "BASE_SEPOLIA", tatum: "base-sepolia", testnet: true, alias: "BASE" },
-  solana: { env: "SOLANA", tatum: "solana-mainnet", testnet: false, alias: null },
-  solanaDevnet: { env: "SOLANA_DEVNET", tatum: "solana-devnet", testnet: true, alias: "SOLANA" },
+  solana: {
+    env: "SOLANA",
+    tatum: "solana-mainnet",
+    testnet: false,
+    alias: null,
+    free: "https://api.mainnet-beta.solana.com",
+  },
+  solanaDevnet: {
+    env: "SOLANA_DEVNET",
+    tatum: "solana-devnet",
+    testnet: true,
+    alias: "SOLANA",
+    free: "https://api.devnet.solana.com",
+  },
 };
 
 export const CHAINS = Object.keys(NETWORKS);
@@ -38,8 +52,11 @@ export function rpcUrl(chain) {
   const n = network(chain);
   const own = env(`RPC_URL_${n.env}`);
   if (own) return own;
-  if (tatumKey()) return `https://${n.tatum}.gateway.tatum.io`;
   if (n.alias && env(`RPC_URL_${n.alias}`)) return env(`RPC_URL_${n.alias}`);
+  // Solana before Tatum: the free plan refuses the account methods, so Tatum would answer
+  // "paid plans only" where a public node answers the same question for nothing.
+  if (n.free) return n.free;
+  if (tatumKey()) return `https://${n.tatum}.gateway.tatum.io`;
   return null;
 }
 
@@ -47,8 +64,9 @@ export function rpcUrl(chain) {
 export function rpcSource(chain) {
   const n = network(chain);
   if (env(`RPC_URL_${n.env}`)) return "env";
-  if (tatumKey()) return "tatum";
   if (n.alias && env(`RPC_URL_${n.alias}`)) return "alias";
+  if (n.free) return "public";
+  if (tatumKey()) return "tatum";
   return "none";
 }
 

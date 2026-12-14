@@ -36,6 +36,24 @@ services:
         value: "1"
       - key: LEDGER_BACKUPS_KEEP
         value: "10"
+      # The wallet vault sits on the same disk. Its one secret is the mnemonic, encrypted with this
+      # passphrase. Set it in the dashboard, never here; without it the panel cannot create wallets
+      # and the batcher cannot read one.
+      - key: WALLET_PASSPHRASE
+        sync: false
+      - key: WALLET_VAULT
+        value: /app/data/wallets.vault.json
+      # Chainstack faucet key. With it, the panel can drip test gas to a wallet. Without it, the
+      # panel shows the manual faucet links instead. Test networks only.
+      - key: FAUCET_API_KEY
+        sync: false
+      # Off unless you mean it: polygon and base are mainnet names, and a send there spends real
+      # money. The treasury role never signs on mainnet, even with this on.
+      - key: WALLET_MAINNET_SEND
+        value: "0"
+      # Whole coins per send from the panel. A ceiling on one mistake.
+      - key: WALLET_SEND_CAP
+        value: "1000"
       # Render terminates TLS and sets x-forwarded-for. The API reads it only with this.
       - key: TRUST_PROXY
         value: "1"

@@ -134,6 +134,11 @@ no secret, `0644`. The guard copies that file too. So when the vault is gone the
 the wallets it made, shows a warning, and blocks **Generate**: a new vault cannot bring the old keys
 back, and the warning is there to stop someone trying.
 
+Wallet creation needs no account and no network. `engine/wallets.mjs` uses `EvmWalletProvider`
+directly — 24 words from bip39, keys from ethers — and never calls `TatumSDK.init`, because that
+call opens an API client and an account without Tatum's wallet product answers *"Smart Wallets are
+not activated for this account yet"*. A `TATUM_API_KEY` is for reads at `*.gateway.tatum.io` only.
+
 **Solana reads use a public node.** The free Tatum plan answers Solana account calls (`getBalance`,
 `getTokenAccountsByOwner`) with "paid plans only". So `engine/rpc.mjs` asks the public node first for
 Solana (`api.devnet.solana.com`, `api.mainnet-beta.solana.com`) and reads through `@solana/web3.js`,

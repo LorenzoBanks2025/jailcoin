@@ -23,7 +23,6 @@ import {
 } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { TatumSDK, Network } from "@tatumio/tatum";
 import { EvmWalletProvider } from "@tatumio/evm-wallet-provider";
 
 export const ROLES = [
@@ -129,24 +128,19 @@ function mnemonicFrom(vault) {
   return mnemonic;
 }
 
-// --- Tatum -------------------------------------------------------------------
+// --- the wallet provider ------------------------------------------------------
+// The provider alone, never the Tatum SDK. `TatumSDK.init` opens an API client, and an account
+// without that product answers "Smart Wallets are not activated for this account yet". Making a
+// wallet needs no network at all: the provider is bip39 words and BIP-44 keys from ethers, and the
+// words never leave this server. A key in the dashboard is not needed to generate a vault.
 let provider = null;
-async function tatumWallet() {
+function tatumWallet() {
   if (provider) return provider;
-  // The SDK greets on init. It is noise in a server log, so it is muted for this call only.
-  const log = console.log;
-  console.log = () => {};
-  let tatum;
-  try {
-    tatum = await TatumSDK.init({
-      network: Network.ETHEREUM,
-      apiKey: process.env.TATUM_API_KEY || "0000",
-      configureWalletProviders: [EvmWalletProvider],
-    });
-  } finally {
-    console.log = log;
-  }
-  provider = tatum.walletProvider.use(EvmWalletProvider);
+  // The provider wants a container, not an API client. It reads the network only to pick a
+  // default derivation path, and every call here passes the path itself, so the container stays
+  // empty and nothing reaches the network.
+  const container = { getConfig: () => ({}), getRpc: () => null };
+  provider = new EvmWalletProvider(container);
   return provider;
 }
 
@@ -246,7 +240,7 @@ export async function createVault({ passphrase = process.env.WALLET_PASSPHRASE, 
   const wallets = [];
   for (const role of ROLES) {
     if (role.chain === "evm") {
-      const address = await wallet.generateAddressFromMnemonic(mnemonic, role.index);
+      const address = await wallet.generateAddressFromMnemonic(mnemonic, role.index, EVM_PATH(role.index));
       wallets.push({ role: role.role, chain: role.chain, index: role.index, label: role.label, address, path: EVM_PATH(role.index) });
     } else {
       const { address } = solanaWallet(mnemonic, role.index);
@@ -347,7 +341,7 @@ export async function keyFor(role) {
   if (!mnemonic) return null;
   if (spec.chain === "evm") {
     const wallet = await tatumWallet();
-    return wallet.generatePrivateKeyFromMnemonic(mnemonic, spec.index);
+    return wallet.generatePrivateKeyFromMnemonic(mnemonic, spec.index, EVM_PATH(spec.index));
   }
   return solanaWallet(mnemonic, spec.index).secretKey;
 }

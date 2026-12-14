@@ -964,8 +964,9 @@ route("POST", /^\/v1\/admin\/wallets\/faucet$/, "admin", async (req, res) => {
   const out = await faucet({ chain, role, address: b.address ? String(b.address) : undefined });
   if (!out.ok) {
     const status = out.code === "faucet_disabled" ? 409 : out.code === "bad_address" || out.code === "bad_chain" ? 400 : 502;
-    audit(req, req.key, status, `faucet refused: ${out.code}`);
-    return fail(res, status, out.code, out.message);
+    audit(req, req.key, status, `faucet refused: ${out.code}${out.status ? ` HTTP ${out.status}` : ""}`);
+    // `reason` is the plain-words answer, `message` is the raw body: the panel shows the reason.
+    return fail(res, status, out.code, out.reason || out.message);
   }
   lastDrip.set(chain, Date.now());
   audit(req, req.key, 200, `faucet drip ${chain} -> ${out.address}`);

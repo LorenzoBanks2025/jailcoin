@@ -522,7 +522,7 @@
         error instanceof ApiError && error.code === "too_soon"
           ? "This wallet asked too recently. Wait for the faucet cooldown."
           : error instanceof ApiError && error.code === "faucet_failed"
-            ? "The faucet did not answer. Use the manual faucet link instead."
+            ? `${error.message}. Use the manual faucet link instead.`
             : explain(error);
       toast(message, "error");
     } finally {

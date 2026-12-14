@@ -39,8 +39,19 @@ const EVM_PATH = (i) => `m/44'/60'/0'/0/${i}`;
 const SOLANA_PATH = (i) => `m/44'/501'/${i}'/0'`;
 const MIN_PASSPHRASE = 12;
 
+// Beside the ledger, always. A vault relative to the working directory lands on the container
+// filesystem when the ledger lives on a disk, and the next deploy takes it with it.
 export function vaultPath() {
-  return process.env.WALLET_VAULT || path.join(process.env.DATA_DIR || "data", "wallets.vault.json");
+  if (process.env.WALLET_VAULT) return process.env.WALLET_VAULT;
+  const ledgerDir =
+    process.env.DATA_DIR || path.dirname(process.env.LEDGER_DB || path.join("data", "ledger.db"));
+  return path.join(ledgerDir, "wallets.vault.json");
+}
+
+// The public half of the vault, on its own so it can survive the vault. Addresses are not secret,
+// and without them a lost vault file leaves nobody able to say which wallets the server made.
+export function knownPath() {
+  return path.join(path.dirname(vaultPath()), "wallets.known.json");
 }
 
 export function passphraseSet() {
@@ -252,6 +263,12 @@ export async function createVault({ passphrase = process.env.WALLET_PASSPHRASE, 
 
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(vault, null, 2)}\n`, { mode: 0o600 });
+  // The addresses again, apart from the secret, so a lost vault still names its wallets.
+  writeFileSync(
+    path.join(path.dirname(file), "wallets.known.json"),
+    `${JSON.stringify({ created_at: vault.created_at, wallets }, null, 2)}\n`,
+    { mode: 0o644 }
+  );
   return { created_at: vault.created_at, wallets };
 }
 
@@ -264,6 +281,9 @@ export function vaultStatus() {
     locked: false,
     created_at: null,
     wallets: [],
+    // What the server knows about the wallets when the vault file itself is gone.
+    known: knownWallets(),
+    known_created_at: knownCreatedAt(),
     missing: ROLES.map((r) => r.role),
   };
   try {
@@ -291,6 +311,28 @@ export function vaultStatus() {
     return base;
   }
 }
+
+function readKnown() {
+  try {
+    const raw = readFileSync(knownPath(), "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed?.wallets) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+const knownWallets = () =>
+  (readKnown()?.wallets || []).map((w) => ({
+    role: w.role,
+    chain: w.chain,
+    index: w.index,
+    label: w.label,
+    address: w.address,
+    path: w.path,
+  }));
+
+const knownCreatedAt = () => readKnown()?.created_at || null;
 
 const roleOf = (name) => ROLES.find((r) => r.role === name) || null;
 

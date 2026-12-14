@@ -327,6 +327,9 @@ export interface WalletVault {
 export interface WalletsResponse {
   vault: WalletVault;
   wallets: WalletRow[];
+  // The public addresses, kept in a second file so a lost vault still names its wallets.
+  known?: WalletRow[];
+  known_created_at?: string | null;
   missing: string[];
 }
 

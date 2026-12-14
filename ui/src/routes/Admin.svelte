@@ -834,6 +834,34 @@
             {/if}
           </p>
 
+          {#if walletBook && !walletBook.vault.exists && (walletBook.known ?? []).length > 0}
+            <p class="meta warn-text">
+              The vault file is missing. These addresses are the wallets this server made, listed from a
+              separate public record. The keys are only in the vault file or one of its backups, so restore
+              the file. Do not generate again: a new vault would lose these wallets for good.
+            </p>
+            <div class="table-wrap">
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th scope="col">Wallet</th>
+                    <th scope="col">Chain</th>
+                    <th scope="col">Address</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each walletBook.known ?? [] as w (w.role)}
+                    <tr>
+                      <td>{w.label ?? roleLabel(w.role)}</td>
+                      <td class="meta">{w.chain === "evm" ? "evm" : chainName(w.chain)}</td>
+                      <td><code>{w.address ?? "—"}</code></td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+
           <div class="table-wrap">
             <table class="data">
               <thead>
@@ -895,7 +923,7 @@
                 <input id="confirm-wallets" bind:value={walletWord} placeholder="generate" autocomplete="off" spellcheck="false" />
                 <button
                   class="act primary"
-                  disabled={walletWord.trim() !== "generate" || !walletBook.vault.passphrase_set || walletBusy === "generate"}
+                  disabled={walletWord.trim() !== "generate" || !walletBook.vault.passphrase_set || walletBusy === "generate" || (walletBook.known ?? []).length > 0}
                   onclick={() => generateWalletSet()}
                 >
                   {#if walletBusy === "generate"}<span class="spinner"></span>{:else}✚{/if}

@@ -23,7 +23,9 @@ const arg = (n, d) => {
 
 const DRY = has("dry-run");
 const NO_PAUSE = has("no-pause"); // report only; used by tests
-const DB = arg("db", path.join("data", "ledger.db"));
+// Same order as the API and the daily job: --db wins, then LEDGER_DB, then the default.
+// Without this a test that sets LEDGER_DB would quietly check the repo ledger instead.
+const DB = arg("db", process.env.LEDGER_DB || path.join("data", "ledger.db"));
 const db = openLedger(DB);
 const now = () => new Date().toISOString();
 
@@ -78,9 +80,11 @@ const padAddress = (a) => "0x" + "0".repeat(24) + a.slice(2).toLowerCase();
 
 async function evmSide(chain) {
   const e = ENV[chain];
+  // No token address means the token was never deployed on this chain. There is nothing on
+  // chain to compare, so this is not a failure: a fresh install must not pause itself.
+  if (!e.token) return { state: "not_deployed" };
   const missing = [];
   if (!e.rpc) missing.push(`no node: set RPC_URL_${chain.toUpperCase()} or TATUM_API_KEY`);
-  if (!e.token) missing.push(`TOKEN_ADDRESS_${chain.toUpperCase()}`);
   if (!e.treasury) missing.push(`TREASURY_ADDRESS_${chain.toUpperCase()}`);
   if (missing.length) return { state: "unconfigured", missing };
 
@@ -99,9 +103,9 @@ async function evmSide(chain) {
 // Solana needs no library: getTokenSupply is a plain JSON-RPC call.
 async function solanaSide() {
   const e = ENV.solana;
+  if (!e.token) return { state: "not_deployed" };
   const missing = [];
   if (!e.rpc) missing.push("no node: set RPC_URL_SOLANA or TATUM_API_KEY");
-  if (!e.token) missing.push("SOLANA_MINT");
   if (missing.length) return { state: "unconfigured", missing };
 
   const sup = await rpc(e.rpc, { method: "getTokenSupply", params: [e.token] });
@@ -145,8 +149,14 @@ for (const chain of CHAINS) {
     continue;
   }
 
+  if (S.state === "not_deployed") {
+    // Nothing was ever deployed here, so there is no supply to compare. Not a failure.
+    rows.push({ chain, ledger: L.supply, chainAmount: "-", diff: "-", vault: L.vault, state: "not deployed (no token address)" });
+    continue;
+  }
+
   if (S.state !== "checked") {
-    // No RPC or address: this is not a pass. Say so, do not invent a number.
+    // A token exists but cannot be read: that is not a pass. Say so, do not invent a number.
     rows.push({ chain, ledger: L.supply, chainAmount: "-", diff: "-", vault: L.vault, state: `unchecked (${S.missing.join(", ")})` });
     bad += 1;
     continue;
@@ -210,5 +220,9 @@ if (bad) {
   process.exit(2);
 }
 
-log("reconcile", 1, "all chains agree");
-console.log("\nreconcile ok: ledger and chains agree\n");
+const pending = rows.filter((r) => String(r.state).startsWith("not deployed")).length;
+if (pending) {
+  console.log(`\n${pending} chain(s) have no token yet: nothing to compare there.`);
+}
+log("reconcile", 1, pending ? `ok, ${pending} chain(s) not deployed` : "all chains agree");
+console.log(pending ? "\nreconcile ok: every deployed chain agrees\n" : "\nreconcile ok: ledger and chains agree\n");

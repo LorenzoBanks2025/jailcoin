@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node engine/test.mjs && node engine/test-rpc.mjs && node engine/test-bridge.mjs && node ops/test-safe.mjs && node ops/test-preflight.mjs",
+    "test": "node engine/test.mjs && node engine/test-rpc.mjs && node engine/test-bridge.mjs && node ops/test-safe.mjs && node ops/test-preflight.mjs && node ops/test-ledger-guard.mjs",
     "smoke": "bash api/smoke.sh",
     "api": "node api/server.mjs",
     "ui:dev": "npm run dev --prefix ui",

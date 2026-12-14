@@ -29,6 +29,13 @@ services:
       # The container user cannot write inside /app/scraper, so snapshots go to the disk.
       - key: SNAPSHOT_ROOT
         value: /app/data/snapshots
+      # The image carries no ledger, so a deploy can only lose it by starting without the disk.
+      # On every start the guard copies the ledger to /app/data/backups and puts the newest copy
+      # back if the ledger is missing. Set LEDGER_RESTORE=0 for a deliberate reset.
+      - key: LEDGER_RESTORE
+        value: "1"
+      - key: LEDGER_BACKUPS_KEEP
+        value: "10"
       # Render terminates TLS and sets x-forwarded-for. The API reads it only with this.
       - key: TRUST_PROXY
         value: "1"

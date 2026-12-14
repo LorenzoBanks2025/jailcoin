@@ -187,6 +187,17 @@ const marker = async (file) => {
   rmSync(outside, { recursive: true, force: true });
 }
 
+// 6e. A data directory inside the image is said out loud: that is the folder a deploy wipes.
+//     In this test the directory is on the same device as /, so the warning must appear.
+{
+  const dir = fresh();
+  writeFileSync(path.join(dir, "pepper.txt"), "p");
+  const r = guard({ DATA_DIR: dir, LEDGER_DB: path.join(dir, "ledger.db") });
+  ok("a data folder that is not a mount is a warning", /WARNING: .* is not a mounted disk/.test(r.out), r.out.trim());
+  ok("the warning names the mount path", r.out.includes(dir), r.out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
 // 7. The entrypoint and start.sh both run the guard. One start must make one copy, not two:
 //    a deploy should not push a real backup out of the ten it keeps.
 {

@@ -124,6 +124,16 @@ The vault file is on the data disk, so a deploy never replaces it. The ledger gu
 `pepper.txt`, on every start, and puts the newest copy back if the file is missing. `/app/data/backups`
 therefore holds `wallets.vault.json-<time>` files too.
 
+The path follows the ledger when `WALLET_VAULT` is unset: `path.dirname(LEDGER_DB)` first, then
+`DATA_DIR`, then `data/`. A path relative to the working directory is not good enough, because a
+container that starts in another directory writes the vault outside the disk and the next deploy
+takes it.
+
+`createVault` also writes `wallets.known.json` beside the vault: the role names and public addresses,
+no secret, `0644`. The guard copies that file too. So when the vault is gone the panel still names
+the wallets it made, shows a warning, and blocks **Generate**: a new vault cannot bring the old keys
+back, and the warning is there to stop someone trying.
+
 **Solana reads use a public node.** The free Tatum plan answers Solana account calls (`getBalance`,
 `getTokenAccountsByOwner`) with "paid plans only". So `engine/rpc.mjs` asks the public node first for
 Solana (`api.devnet.solana.com`, `api.mainnet-beta.solana.com`) and reads through `@solana/web3.js`,

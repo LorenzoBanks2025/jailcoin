@@ -31,7 +31,7 @@ say() { echo "[guard] $*"; }
 # Two more files matter as much as the ledger: a ledger without its pepper cannot match a person
 # again, and a vault without its file strands every wallet it made.
 DB_DIR=$(dirname "$DB")
-PROTECTED="pepper.txt wallets.vault.json"
+PROTECTED="pepper.txt wallets.vault.json wallets.known.json"
 
 protect() {
   mkdir -p "$BACKUPS" || return 0

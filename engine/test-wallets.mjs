@@ -5,7 +5,7 @@
 //
 //   node engine/test-wallets.mjs
 
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { privateKeyToAccount } from "viem/accounts";
@@ -20,6 +20,7 @@ import {
   vaultPath,
   vaultStatus,
 } from "./wallets.mjs";
+
 
 let pass = 0;
 let fail = 0;
@@ -191,6 +192,50 @@ setEnv({ vault: file, passphrase: PHRASE });
   ok("a missing vault names its path", status.path === vaultPath());
   ok("a missing vault is not locked", status.locked === false);
   ok("reading a missing vault gives null", readVault() === null);
+}
+
+// --- 8. the public list outlives the vault ------------------------------------
+{
+  const work2 = dir();
+  const file2 = path.join(work2, "wallets.vault.json");
+  setEnv({ vault: file2, passphrase: PHRASE });
+  const made2 = await createVault();
+  const known = JSON.parse(readFileSync(path.join(work2, "wallets.known.json"), "utf8"));
+  ok("a created vault also records its public addresses", known.wallets.length === ROLES.length);
+  ok("the record carries no secret", !/mnemonic|cipher|ciphertext|salt|"iv"/i.test(JSON.stringify(known)));
+  ok("the record is readable", (statSync(path.join(work2, "wallets.known.json")).mode & 0o777) === 0o644);
+  rmSync(file2);
+  const after = vaultStatus();
+  ok("a deleted vault still reports itself missing", after.exists === false);
+  ok("a deleted vault still names its wallets", after.known.length === ROLES.length);
+  ok(
+    "the remembered address matches the one that was made",
+    after.known.find((w) => w.role === "deployer").address === made2.wallets.find((w) => w.role === "deployer").address
+  );
+  ok("the remembered list keeps the create time", after.known_created_at === made2.created_at);
+  ok("a deleted vault gives no key", (await keyFor("deployer")) === null);
+  ok("a fresh directory still reports an empty list", (() => {
+    setEnv({ vault: path.join(dir(), "wallets.vault.json"), passphrase: PHRASE });
+    return vaultStatus().known.length === 0;
+  })());
+}
+
+// --- 9. the vault lands beside the ledger -------------------------------------
+{
+  const keep = { vault: process.env.WALLET_VAULT, ledger: process.env.LEDGER_DB, data: process.env.DATA_DIR };
+  delete process.env.WALLET_VAULT;
+  delete process.env.DATA_DIR;
+  const ledger = path.join(dir(), "disk", "ledger.db");
+  process.env.LEDGER_DB = ledger;
+  ok("an unset vault path follows the ledger", vaultPath() === path.join(path.dirname(ledger), "wallets.vault.json"));
+  delete process.env.LEDGER_DB;
+  ok("with no ledger either, the default is data/", vaultPath() === path.join("data", "wallets.vault.json"));
+  process.env.DATA_DIR = path.join(dir(), "disk2");
+  ok("DATA_DIR wins over the ledger path", vaultPath() === path.join(process.env.DATA_DIR, "wallets.vault.json"));
+  for (const [key, value] of Object.entries({ WALLET_VAULT: keep.vault, LEDGER_DB: keep.ledger, DATA_DIR: keep.data })) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 }
 
 setEnv({ vault: ENV.WALLET_VAULT, passphrase: ENV.WALLET_PASSPHRASE });

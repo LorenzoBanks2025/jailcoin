@@ -845,6 +845,9 @@ const vaultView = () => {
       created_at: s.created_at,
     },
     wallets: s.wallets,
+    // Public addresses the server remembers when the vault file itself is missing.
+    known: s.known,
+    known_created_at: s.known_created_at,
     missing: s.missing,
   };
 };

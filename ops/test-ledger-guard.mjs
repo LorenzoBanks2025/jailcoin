@@ -160,6 +160,33 @@ const marker = async (file) => {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// 6c. The vault can go missing while the ledger stays. The restore must not wait for the ledger.
+{
+  const dir = fresh();
+  const db = await makeDb(dir);
+  writeFileSync(path.join(dir, "wallets.vault.json"), '{"v":1,"secret":"y"}');
+  guard({ DATA_DIR: dir, LEDGER_DB: db });
+  rmSync(path.join(dir, "wallets.vault.json"));
+  const r = guard({ DATA_DIR: dir, LEDGER_DB: db });
+  ok("a vault lost on its own comes back", existsSync(path.join(dir, "wallets.vault.json")));
+  ok("that restore is named in the log", /restored wallets.vault.json/.test(r.out), r.out.trim());
+  ok("the ledger stays put", existsSync(db));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 6d. A vault outside the data disk is named, because the panel would look healthy until a deploy.
+{
+  const dir = fresh();
+  const outside = fresh();
+  const db = await makeDb(dir);
+  writeFileSync(path.join(outside, "wallets.vault.json"), '{"v":1}');
+  const r = guard({ DATA_DIR: dir, LEDGER_DB: db, WALLET_VAULT: path.join(outside, "wallets.vault.json") });
+  ok("a vault off the disk is a warning", /WARNING: the vault .* is not under the data disk/.test(r.out), r.out.trim());
+  ok("the vault path is printed on every start", /vault .*wallets.vault.json \(/.test(r.out), r.out.trim());
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
+}
+
 // 7. The entrypoint and start.sh both run the guard. One start must make one copy, not two:
 //    a deploy should not push a real backup out of the ten it keeps.
 {

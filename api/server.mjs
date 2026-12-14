@@ -22,6 +22,9 @@ import { balances, faucet, faucetStatus, send as walletSend } from "../engine/wa
 const PORT = Number(process.env.PORT || 3000);
 const DB_PATH = process.env.LEDGER_DB || path.join("data", "ledger.db");
 const MAX_BODY = 8 * 1024;
+// Where Render mounts the disk. A file outside it is gone after the next deploy, so the panel
+// says so instead of leaving the user to find out.
+const diskPath = () => String(process.env.DATA_DIR || "/app/data").replace(/\/+$/, "");
 
 // Optional allowlist. Empty = allow every IP (the default).
 // Only trust x-forwarded-for when a proxy you control sets it.
@@ -845,6 +848,9 @@ const vaultView = () => {
       created_at: s.created_at,
     },
     wallets: s.wallets,
+    // A vault off the data disk is gone after the next deploy, so the panel can say it.
+    data_dir: diskPath(),
+    on_disk: s.path === diskPath() || s.path.startsWith(`${diskPath()}/`),
     // Public addresses the server remembers when the vault file itself is missing.
     known: s.known,
     known_created_at: s.known_created_at,

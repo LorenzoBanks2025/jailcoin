@@ -828,7 +828,7 @@
             {#if walletBook}
               {walletBook.vault.exists ? `vault ${walletBook.vault.path}` : `no vault yet: ${walletBook.vault.path}`}{walletBook.vault.created_at
                 ? ` · created ${when(walletBook.vault.created_at)}`
-                : ""}
+                : ""}{walletBook.on_disk === false ? ` · not on the data disk ${walletBook.data_dir ?? ""}: a deploy will lose it` : ""}
             {:else}
               reading the vault…
             {/if}

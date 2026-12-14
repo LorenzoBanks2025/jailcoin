@@ -326,6 +326,9 @@ export interface WalletVault {
 
 export interface WalletsResponse {
   vault: WalletVault;
+  // Where the data disk is mounted, and whether the vault file is on it.
+  data_dir?: string;
+  on_disk?: boolean;
   wallets: WalletRow[];
   // The public addresses, kept in a second file so a lost vault still names its wallets.
   known?: WalletRow[];

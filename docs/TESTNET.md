@@ -22,6 +22,10 @@ node ops/keys.mjs plan     # what to create, and where each name goes
 node ops/keys.mjs check    # are the secrets there, and which addresses do they own
 ```
 
+In GitHub these go in the **`testnet` environment** (Settings → Environments → `testnet`), because
+`deploy-testnet.yml` runs in that environment. A name with no value there falls back to the
+repository secret. The mainnet set lives in the `JAILCOIN` environment and no testnet run can read it.
+
 One key per job, each with testnet gas only. Put them in Freebuff → Settings → Project settings →
 Secrets. Never in a file, never in a message. On mainnet these become a Safe (see
 [MULTISIG.md](MULTISIG.md)).

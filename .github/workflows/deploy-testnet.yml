@@ -5,6 +5,9 @@
 # chain. A missing or empty RPC URL secret means "use Tatum", not "fail".
 name: deploy-testnet
 
+# The `testnet` environment holds the testnet secret set, so this run can never read a mainnet
+# value: the names are the same and the environment picks the set. A repository secret still
+# applies when the environment has no value of that name.
 on:
   workflow_dispatch:
     inputs:
@@ -26,6 +29,7 @@ jobs:
   deploy:
     if: ${{ inputs.confirm == 'deploy' }}
     runs-on: ubuntu-latest
+    environment: testnet
     steps:
       - uses: actions/checkout@v4
 

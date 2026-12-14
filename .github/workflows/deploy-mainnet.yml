@@ -1,7 +1,8 @@
 # Manual mainnet deploy. Nothing runs on a push: a human starts it from the Actions tab.
 #
-# The `mainnet` environment lets GitHub require a reviewer before any step runs, and
-# lets mainnet secrets differ from the testnet ones. Secrets are never printed.
+# The `JAILCOIN` environment lets GitHub require a reviewer before any step runs, and lets the
+# mainnet secrets differ from the testnet ones: `deploy-testnet.yml` runs in `testnet`, this file
+# runs in `JAILCOIN`, so a run can only read its own set. Secrets are never printed.
 name: deploy-mainnet
 
 on:
@@ -25,7 +26,7 @@ jobs:
   preflight:
     if: ${{ inputs.confirm == 'deploy-mainnet' }}
     runs-on: ubuntu-latest
-    environment: mainnet
+    environment: JAILCOIN
     steps:
       - uses: actions/checkout@v4
 
@@ -69,7 +70,7 @@ jobs:
   deploy:
     needs: preflight
     runs-on: ubuntu-latest
-    environment: mainnet
+    environment: JAILCOIN
     steps:
       - uses: actions/checkout@v4
 

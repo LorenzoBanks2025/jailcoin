@@ -49,8 +49,13 @@ TOKEN_ADDRESS_POLYGON=0x...
 TOKEN_ADDRESS_BASE=0x...
 ```
 
-Put mainnet values in the GitHub `mainnet` environment, not in the testnet project secrets. The
-names are the same, and one set will overwrite the other.
+Put mainnet values in the GitHub **`JAILCOIN`** environment, not in the `testnet` environment or the
+repository secrets. The names are the same in both sets, and one set will overwrite the other.
+
+`deploy-mainnet.yml` runs in `JAILCOIN` and `deploy-testnet.yml` runs in `testnet`, so a run can only
+read its own set. An environment that does not exist yet is created by GitHub on the first run, with
+no protection rules; open Settings → Environments and add the reviewer to `JAILCOIN` before the first
+mainnet deploy.
 
 ## 3. Hand the roles to the Safe, in this order
 

@@ -124,6 +124,15 @@ export function generateWallets(confirm: string): Promise<{ ok: boolean; wallets
   });
 }
 
+// Put an exported file back. The server checks it against its own passphrase, so a wrong file
+// cannot leave a vault the panel lists but never opens.
+export function importWallets(vault: string): Promise<{ ok: boolean; wallets: WalletRow[] }> {
+  return api<{ ok: boolean; wallets: WalletRow[] }>("/api/v1/admin/wallets/import", {
+    method: "POST",
+    body: { confirm: "import", vault },
+  });
+}
+
 export function unlockWallets(): Promise<{ ok: boolean }> {
   return api<{ ok: boolean }>("/api/v1/admin/wallets/unlock", { method: "POST", body: {} });
 }

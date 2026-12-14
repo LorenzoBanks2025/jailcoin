@@ -266,6 +266,58 @@ export async function createVault({ passphrase = process.env.WALLET_PASSPHRASE, 
   return { created_at: vault.created_at, wallets };
 }
 
+// --- import ------------------------------------------------------------------
+// Put an exported file back: the way to move a set to a new host, or to recover after a server
+// that had no disk. The checks match a new vault: the words must open with this server's
+// passphrase, and a vault that is already there is never replaced.
+export function importVault({ vault, passphrase = process.env.WALLET_PASSPHRASE } = {}) {
+  const fault = (code, message) => Object.assign(new Error(message), { code });
+  const phrase = String(passphrase || "");
+  if (phrase.trim().length < MIN_PASSPHRASE) {
+    throw fault("passphrase_missing", `set WALLET_PASSPHRASE to at least ${MIN_PASSPHRASE} characters first`);
+  }
+  const file = vaultPath();
+  if (existsSync(file)) throw fault("vault_exists", `${file} already exists: move it away before an import`);
+
+  let parsed = vault;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      parsed = null;
+    }
+  }
+  const sealed =
+    parsed && typeof parsed === "object" && parsed.v === 1 && Array.isArray(parsed.wallets) &&
+    parsed.kdf && typeof parsed.kdf.salt === "string" &&
+    parsed.cipher && typeof parsed.cipher.iv === "string" && typeof parsed.cipher.tag === "string" &&
+    typeof parsed.secret === "string";
+  if (!sealed) throw fault("bad_vault", "that file is not a jailcoin vault");
+
+  const wallets = parsed.wallets
+    .filter((w) => w && typeof w.role === "string" && typeof w.address === "string")
+    .map((w) => ({ role: w.role, chain: w.chain, index: w.index, label: w.label, address: w.address, path: w.path }));
+  if (wallets.length === 0) throw fault("bad_vault", "that file holds no wallet");
+
+  // The words are the only secret. Opening them here proves the passphrase matches, so an import
+  // cannot leave a vault the panel can list but never unlock.
+  try {
+    open(parsed, phrase);
+  } catch {
+    throw fault("passphrase_mismatch", "that file needs another passphrase: set WALLET_PASSPHRASE to the one it was made with");
+  }
+
+  const dir = path.dirname(file);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, `${JSON.stringify(parsed, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(
+    path.join(dir, "wallets.known.json"),
+    `${JSON.stringify({ created_at: parsed.created_at || null, wallets }, null, 2)}\n`,
+    { mode: 0o644 }
+  );
+  return { created_at: parsed.created_at || null, wallets };
+}
+
 // --- read --------------------------------------------------------------------
 export function vaultStatus() {
   const base = {

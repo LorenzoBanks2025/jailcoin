@@ -134,6 +134,12 @@ no secret, `0644`. The guard copies that file too. So when the vault is gone the
 the wallets it made, shows a warning, and blocks **Generate**: a new vault cannot bring the old keys
 back, and the warning is there to stop someone trying.
 
+**Download and Import** are the two halves of one backup. Download saves the encrypted vault, so a
+server that loses its disk can be given the file back with Import, and the six addresses stay the
+same. Import refuses a vault that is already there, and it refuses a file the server's
+`WALLET_PASSPHRASE` cannot open, so it cannot leave a vault the panel lists but never unlocks. A
+new server needs the same passphrase, or the file cannot be used.
+
 Wallet creation needs no account and no network. `engine/wallets.mjs` uses `EvmWalletProvider`
 directly — 24 words from bip39, keys from ethers — and never calls `TatumSDK.init`, because that
 call opens an API client and an account without Tatum's wallet product answers *"Smart Wallets are

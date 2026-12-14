@@ -63,6 +63,10 @@ services:
       # Wallets that may sign in to /app/admin.
       - key: ADMIN_WALLETS
         sync: false
+      # Set this to the dashboard's origin when the pages are on another host, for example
+      # https://<project>.vercel.app. Unset means same origin only. See docs/VERCEL.md.
+      - key: CORS_ORIGIN
+        sync: false
       # The admin page starts a deploy by calling the GitHub workflow that holds the guards.
       # The token needs actions: write on this repo. Leave both unset to keep deploys off.
       - key: GITHUB_TOKEN

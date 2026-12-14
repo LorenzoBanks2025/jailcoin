@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, explain } from "../lib/api";
+  import { API_BASE, api, explain } from "../lib/api";
   import { ago, chainColor, chainName, num, short, when } from "../lib/format";
   import Chart from "../lib/components/Chart.svelte";
   import CountUp from "../lib/components/public/CountUp.svelte";
@@ -24,6 +24,12 @@
     TokenInfo,
     Treasury,
   } from "../lib/types";
+
+  // Where this build lives: /app/ on the server, / on Vercel. The links follow it, so the admin
+  // page and the API links work on both.
+  const base = ((import.meta as unknown as { env?: Record<string, string> }).env?.BASE_URL || "/app/").replace(/\/$/, "");
+  const adminHref = `${base}/admin`;
+  const apiHref = (p: string) => `${API_BASE}${p}`;
 
   let health = $state<Health | null>(null);
   let stats = $state<Stats | null>(null);
@@ -201,7 +207,7 @@
       <a href="#blocks">Blocks</a>
       <a href="#treasury">Treasury</a>
       <a href="#chains">Chains</a>
-      <a class="nav-hide" href="/app/admin">Admin</a>
+              <a class="nav-hide" href={adminHref}>Admin</a>
     </nav>
   </div>
 </header>
@@ -225,7 +231,7 @@
         <div class="hero-actions">
           <a class="btn primary" href="#supply">See the supply</a>
           <a class="btn" href="#blocks">Read the blocks</a>
-          <a class="quiet-link" href="/app/admin">Operator console →</a>
+          <a class="quiet-link" href={adminHref}>Operator console →</a>
         </div>
       </div>
 
@@ -560,10 +566,10 @@
       </p>
     </div>
     <div class="foot-links">
-      <a href="/v1/stats">/v1/stats</a>
-      <a href="/v1/supply">/v1/supply</a>
-      <a href="/v1/health">/v1/health</a>
-      <a href="/app/admin">Admin dashboard</a>
+      <a href={apiHref("/v1/stats")}>/v1/stats</a>
+      <a href={apiHref("/v1/supply")}>/v1/supply</a>
+      <a href={apiHref("/v1/health")}>/v1/health</a>
+      <a href={adminHref}>Admin dashboard</a>
     </div>
   </div>
 </footer>

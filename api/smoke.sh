@@ -217,6 +217,11 @@ else
   eq "app is 404 without web/" "$SLASHCODE" "404"
 fi
 
+# GITHUB_REPO is typed by hand in a dashboard. A wrong value must not become a 404 at dispatch.
+eq "GITHUB_REPO is normalised" \
+  "$(node -e 'import("./api/jobs.mjs").then(({normalizeRepo})=>console.log([normalizeRepo("github.com"),normalizeRepo("https://github.com/LorenzoBanks2025/jailcoin.git"),normalizeRepo("me/other")].join(" ")))')" \
+  "LorenzoBanks2025/jailcoin LorenzoBanks2025/jailcoin me/other"
+
 echo "pass $PASS  fail $FAIL"
 echo "award id: $(python3 -c "import json;print(json.load(open('/tmp/award1.json'))['award']['id'])")"
 echo "stats:"

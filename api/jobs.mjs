@@ -33,6 +33,18 @@ const CRAWL_TO = 60;
 //   page 12 start=360 rows=30 unique=360 / 8327
 // That line is the only progress a seven-minute crawl can give, so the bar follows it.
 // Returns null for every other line.
+// GITHUB_REPO is typed by hand in a dashboard, so accept the shapes people paste:
+// a full URL, a github.com/owner/repo path, or owner/repo with a .git suffix. Anything that is
+// not owner/repo falls back to the default: a wrong value must not turn into a 404 at dispatch.
+export function normalizeRepo(raw) {
+  const fallback = "LorenzoBanks2025/jailcoin";
+  let v = String(raw ?? "").trim();
+  if (!v) return fallback;
+  v = v.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^github\.com\//i, "");
+  v = v.replace(/\/\.git$/i, "").replace(/\.git$/i, "").replace(/\/+$/, "");
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(v) ? v : fallback;
+}
+
 export function progressFromLine(line) {
   const m = String(line).match(/^page\s+(\d+)\s+start=(\d+)\s+rows=\d+\s+unique=(\d+)(?:\s*\/\s*(\d+))?/);
   if (!m) return null;
@@ -298,7 +310,8 @@ export function createJobRunner({ cwd = process.cwd(), dbPath = null, audit = ()
   // `mainnet` environment. So the panel starts the workflow, and watches it.
   async function runDeploy(job, spec) {
     const token = env("GITHUB_TOKEN");
-    const repo = env("GITHUB_REPO") || "LorenzoBanks2025/jailcoin";
+    const raw = env("GITHUB_REPO");
+    const repo = normalizeRepo(raw);
     const api = `https://api.github.com/repos/${repo}`;
     const headers = {
       authorization: `Bearer ${token}`,
@@ -308,6 +321,9 @@ export function createJobRunner({ cwd = process.cwd(), dbPath = null, audit = ()
       "content-type": "application/json",
     };
 
+    if (raw && raw.trim() && raw.trim() !== repo) {
+      addLine(job, `GITHUB_REPO "${scrub(raw.trim())}" is not owner/repo: using ${repo}`, "warn");
+    }
     addLine(job, `github  ${repo}  ${spec.workflow}`);
     const res = await fetch(`${api}/actions/workflows/${spec.workflow}/dispatches`, {
       method: "POST",
@@ -316,7 +332,13 @@ export function createJobRunner({ cwd = process.cwd(), dbPath = null, audit = ()
     });
     if (!res.ok) {
       const body = scrub(await res.text());
-      finish(job, "failed", res.status, `dispatch refused (HTTP ${res.status}): ${body.slice(0, 200)}`);
+      const hint =
+        res.status === 404
+          ? ` — check GITHUB_REPO (owner/repo, here ${repo}), that ${spec.workflow} is on main, and that the token can see the repo`
+          : res.status === 403
+            ? " — the token needs Actions: write on this repo"
+            : "";
+      finish(job, "failed", res.status, `dispatch refused (HTTP ${res.status}): ${body.slice(0, 200)}${hint}`);
       return;
     }
     addLine(job, "dispatch accepted: the run starts in a few seconds");

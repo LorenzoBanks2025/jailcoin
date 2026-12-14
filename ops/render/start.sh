@@ -25,6 +25,7 @@ GUARD="$HERE/../docker/ledger-guard.sh"
 
 # Say where the ledger is, so the Render log shows the guard ran against the code in this image.
 echo "[start] data $DATA_DIR ledger ${LEDGER_DB:-$DATA_DIR/ledger.db}"
+echo "[start] vault ${WALLET_VAULT:-$DATA_DIR/wallets.vault.json}"
 echo "[start] daily ${DAILY_SCHEDULE} at ${DAILY_AT} UTC, flags: ${DAILY_FLAGS}"
 
 node api/server.mjs &

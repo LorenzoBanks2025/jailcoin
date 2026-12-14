@@ -80,6 +80,23 @@ if [ -f "$DB" ]; then
     *) say "WARNING: $DB is not under the data disk $DATA_DIR, so a deploy will lose it." ;;
   esac
 
+  # The vault is named too, for the same reason: a WALLET_VAULT outside the disk looks fine in
+  # the panel and is gone after the next deploy.
+  VAULT=${WALLET_VAULT:-$DB_DIR/wallets.vault.json}
+  if [ -f "$VAULT" ]; then
+    say "vault $VAULT ($(wc -c <"$VAULT" | tr -d ' ') bytes)"
+    case "$VAULT" in
+      "$DATA_DIR"/*) ;;
+      *) say "WARNING: the vault $VAULT is not under the data disk $DATA_DIR, so a deploy will lose it." ;;
+    esac
+  fi
+
+  # The pepper or the vault can go missing while the ledger stays, so restore them here too.
+  # The restore at the bottom only runs when the whole ledger is gone.
+  if [ "$RESTORE" = "1" ]; then
+    restore_protected
+  fi
+
   if [ "$RESTORE" = "1" ] && [ "$DONE" = "$DB" ]; then
     say "already copied in this start; skipping"
   elif [ "$RESTORE" = "1" ]; then

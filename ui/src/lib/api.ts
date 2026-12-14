@@ -11,11 +11,15 @@ import type {
 
 const TOKEN_KEY = "jailcoin.session";
 
-// Same origin in production: the API serves this build at /app/. The Vite dev server is the
-// only case that needs a second origin.
+// Same origin in production: the API serves this build at /app/. Two other cases need a second
+// origin: the Vite dev server, and a static host such as Vercel, where the API is on Render.
+const buildEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
+
 export const API_BASE: string = (() => {
   const explicit = (window as unknown as { JAILCOIN_API?: string }).JAILCOIN_API;
   if (explicit) return explicit.replace(/\/+$/, "");
+  const built = buildEnv.VITE_API_BASE;
+  if (built) return built.replace(/\/+$/, "");
   return location.port === "5173" ? "http://localhost:3000" : "";
 })();
 

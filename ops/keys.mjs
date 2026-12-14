@@ -98,8 +98,9 @@ function plan() {
   const line = (s = "") => console.log(s);
   line("\nKeys and settings this project reads\n");
   line("One set per network. Testnet and mainnet use the SAME names, so keep the two sets");
-  line("apart: GitHub holds the mainnet set in the `mainnet` environment, and the testnet");
-  line("set in the repository secrets. Never point a testnet key at a mainnet run.\n");
+  line("apart: deploy-testnet.yml runs in the `testnet` GitHub environment, deploy-mainnet.yml");
+  line("runs in the `JAILCOIN` environment. A name with no environment value falls back to the");
+  line("repository secret. Never point a testnet key at a mainnet run.\n");
 
   line("Deploy (both networks)\n");
   for (const k of REQUIRED) {

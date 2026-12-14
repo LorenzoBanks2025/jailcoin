@@ -157,7 +157,7 @@ log by line number. The log lives in memory (last 2000 lines) and is lost on res
 | `block` | `engine/run.mjs` then `engine/anchor.mjs` | uses the newest snapshot under `scraper/data/snapshots`; 409 `no_snapshot` if there is none |
 | `reconcile` | `node engine/reconcile.mjs --dry-run` | ledger only, no keys and no network |
 | `deploy-testnet` | the `deploy-testnet` GitHub workflow | needs `GITHUB_TOKEN` with `actions: write` |
-| `deploy-mainnet` | the `deploy-mainnet` GitHub workflow | needs `confirm: "deploy-mainnet"` and the `mainnet` reviewer |
+| `deploy-mainnet` | the `deploy-mainnet` GitHub workflow | needs `confirm: "deploy-mainnet"` and the `JAILCOIN` environment reviewer |
 
 ```bash
 curl -X POST localhost:3000/api/v1/admin/jobs \

@@ -257,6 +257,12 @@ const main = async () => {
       res.end('{"message":"boom for faucet_test_key_1234"}');
       return;
     }
+    if (req.url.endsWith("/solana")) {
+      // What the real gateway answers for a wrong or expired key: nginx HTML, not JSON.
+      res.writeHead(401, { "content-type": "text/html" });
+      res.end("<html><head><title>401 Authorization Required</title></head></html>");
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ url: "https://amoy.polygonscan.com/tx/0xfeed" }));
   });
@@ -274,6 +280,13 @@ const main = async () => {
   const failed = await faucet({ chain: "base", address: deployer });
   eq("a provider error is a code, not a throw", failed.code, "faucet_failed");
   ok("the key is scrubbed from the message", !failed.message.includes("faucet_test_key_1234") && failed.message.includes("***"), failed.message);
+  eq("a 500 says so in words", failed.reason, "the faucet answered HTTP 500");
+  eq("the provider status is kept", failed.status, 500);
+
+  const refused = await faucet({ chain: "solana", address: "LgoDewjmgbGwPE3RgUMf4LA7q5AFZm3j54XkNXTqo8R" });
+  eq("a refused key is named as the cause", refused.reason, "the faucet refused the key: check FAUCET_API_KEY");
+  eq("a refused key keeps its status", refused.status, 401);
+  ok("the html body is not the reason", !refused.reason.includes("<html>"), refused.reason);
 
   const badAddr = await faucet({ chain: "polygon", address: "0x12" });
   eq("a bad faucet address is refused", badAddr.code, "bad_address");

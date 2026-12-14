@@ -401,9 +401,19 @@ export async function faucet({ chain, address, role } = {}) {
     });
     const text = (await res.text()).split(key).join("***");
     if (!res.ok) {
+      // The body is often an HTML error page, so say in words what the status means. The raw
+      // body stays in `message` for the log, with the key scrubbed.
+      const reason =
+        res.status === 401 || res.status === 403
+          ? "the faucet refused the key: check FAUCET_API_KEY"
+          : res.status === 429
+            ? "the faucet limit for today is used up: try again later"
+            : `the faucet answered HTTP ${res.status}`;
       return {
         ok: false,
         code: "faucet_failed",
+        status: res.status,
+        reason,
         message: text.replace(/\s+/g, " ").trim().slice(0, 200) || `HTTP ${res.status}`,
       };
     }
@@ -413,10 +423,15 @@ export async function faucet({ chain, address, role } = {}) {
     } catch {}
     return { ok: true, chain: target, address: to, url: body.url || null };
   } catch (err) {
+    const text = String(err.message || err);
     return {
       ok: false,
       code: "faucet_failed",
-      message: String(err.message || err).split(key).join("***").replace(/\s+/g, " ").slice(0, 200),
+      reason:
+        err?.name === "TimeoutError"
+          ? "the faucet did not answer within 15 s"
+          : "the faucet could not be reached from this server",
+      message: text.split(key).join("***").replace(/\s+/g, " ").slice(0, 200),
     };
   }
 }

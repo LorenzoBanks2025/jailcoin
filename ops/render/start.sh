@@ -17,7 +17,14 @@ DAILY_FLAGS=${DAILY_FLAGS:---no-send}
 
 mkdir -p "$DATA_DIR"
 
-echo "[start] data $DATA_DIR"
+# Copy, or if needed restore, the ledger before the API opens it. The entrypoint runs the same
+# guard; it makes one copy per start, so this line is safe to keep here too.
+HERE=$(cd "$(dirname "$0")" && pwd)
+GUARD="$HERE/../docker/ledger-guard.sh"
+[ -f "$GUARD" ] && sh "$GUARD"
+
+# Say where the ledger is, so the Render log shows the guard ran against the code in this image.
+echo "[start] data $DATA_DIR ledger ${LEDGER_DB:-$DATA_DIR/ledger.db}"
 echo "[start] daily ${DAILY_SCHEDULE} at ${DAILY_AT} UTC, flags: ${DAILY_FLAGS}"
 
 node api/server.mjs &

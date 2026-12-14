@@ -63,6 +63,45 @@ lines are scrubbed before they are stored.
 The scrape job needs the roster site to answer from Render. It writes to the same ledger the API
 reads, so the public page shows the new block as soon as the job ends.
 
+## 3.2 A deploy never replaces the ledger
+
+The database is on the disk at `/app/data/ledger.db`. The image ships no data, `data/` is
+gitignored, and the start scripts never copy or delete a ledger. So a new commit changes only the
+code: the ledger is the same file before and after the deploy, and schema changes only add tables
+and columns.
+
+One thing can still lose it: a start that finds no ledger at `LEDGER_DB`, for example after the
+mount path or the service is recreated. `ops/docker/ledger-guard.sh` runs on every start, before
+the API opens the database:
+
+| At start | What the guard does |
+|---|---|
+| the ledger is there | copies it to `/app/data/backups/ledger-<time>.db`, keeps the newest 10 |
+| the ledger is missing, a copy exists | puts the newest copy back, with its `-wal` file |
+| the ledger is missing, no copy | says so and lets the app create an empty one |
+| `LEDGER_DB` is outside `/app/data` | warns: that path is lost at the next deploy |
+
+It runs twice in the image, once from the entrypoint and once from `ops/render/start.sh`, so a
+plain code deploy that only restarts the start script still copies the ledger. The second run in
+the same start makes no second copy. Render keeps stdout, so the Render log shows these lines at
+the top of every deploy:
+
+```
+[guard] ledger /app/data/ledger.db (6287360 bytes)
+[guard] copied to /app/data/backups/ledger-<time>.db before this start
+[start] data /app/data ledger /app/data/ledger.db
+```
+
+Two variables control it:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LEDGER_RESTORE` | `1` | `0` turns the restore off, for a deliberate reset |
+| `LEDGER_BACKUPS_KEEP` | `10` | how many copies to keep |
+
+The copies sit on the same disk, so they survive a deploy but not the loss of the disk. For that,
+keep a copy outside Render with `ops/backup.sh`.
+
 ## 4. The first day
 
 The disk starts empty. `openLedger` creates the schema, so the API answers at once, but the

@@ -20,4 +20,10 @@ if [ ! -w "$DATA_DIR" ]; then
   exit 1
 fi
 
+# Copy, or if needed restore, the ledger before the app opens it. Never fatal: a failed copy
+# must not stop the service.
+if [ -f /app/ops/docker/ledger-guard.sh ]; then
+  sh /app/ops/docker/ledger-guard.sh || echo "entrypoint: ledger guard failed, continuing" >&2
+fi
+
 exec "$@"
